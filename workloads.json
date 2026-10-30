@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_utc": "2026-10-16T15:25:05+00:00",
+  "updated_utc": "2026-10-30T19:50:27+00:00",
   "scope": "Text generation speed and serving measurements. No coding correctness, writing quality, vision accuracy or tool-use quality scores are claimed.",
   "profiles": [
     {
@@ -11501,6 +11501,11 @@
           "label": "SparkBench study ledger",
           "url": "STUDIES.md#12-october-2026--long-context-cache-and-contention",
           "note": "Public observations and proposed next experiment."
+        },
+        {
+          "label": "29 October diagnosis",
+          "url": "#study/agent-stall-20261029",
+          "note": "A later look at the same symptom, on vLLM, with the cause traced."
         }
       ]
     },
@@ -11819,7 +11824,7 @@
       "date": "2026-10-14",
       "kind": "design review",
       "evidence_level": "Source and operations review",
-      "status": "Recommendations published; implementation unverified",
+      "status": "Recommendations published; see the 30 October follow-up",
       "title": "The benchmark needs a measurement control plane",
       "question": "What prevents Spark Control from attributing latency, scheduling fairly and promoting a runtime from reproducible evidence?",
       "answer": "Identity and lifecycle boundaries are the missing foundation: 99.1% of a seven-day request sample used one shared key, lifecycle FIFO is not inference fairness, and a qualification run needs immutable fingerprints plus exclusive inference reservation and verified rollback.",
@@ -11897,9 +11902,844 @@
           "label": "SparkBench source history",
           "url": "https://github.com/LexiLominite/sparkbench/commits/main/",
           "note": "The public record for how benchmark claims and study wording change over time."
+        },
+        {
+          "label": "30 October follow-up",
+          "url": "#study/control-plane-followup-20261030",
+          "note": "What later happened to each recommendation. The figures above are unchanged."
         }
       ],
       "order": 2
+    },
+    {
+      "id": "live-speeds-20261030",
+      "kind": "live usage sample",
+      "date": "2026-10-30",
+      "order": 3,
+      "title": "What seven days of real agent work actually typed",
+      "evidence_level": "Live request records",
+      "status": "Observed, not a controlled comparison",
+      "question": "The leaderboard times one request at a time. What speed does each reply get when real agents share the Spark?",
+      "answer": "Flash Next on TensorFold gave a median 59.9 tok/s alone and 36.9 with two requests running. The NVFP4 build on vLLM gave 15.0 alone and held 9.2 at four. The fastest lane alone lost the most from sharing, and sharing data for it above two requests is thin.",
+      "headline": [
+        {
+          "label": "TensorFold alone",
+          "value": "59.9",
+          "unit": "tok/s",
+          "note": "Flash Next MLX 4-bit, 563 replies"
+        },
+        {
+          "label": "TensorFold, two at once",
+          "value": "36.9",
+          "unit": "tok/s",
+          "note": "77 replies"
+        },
+        {
+          "label": "vLLM alone",
+          "value": "15.0",
+          "unit": "tok/s",
+          "note": "Flash Next NVFP4, 294 replies"
+        },
+        {
+          "label": "vLLM, four at once",
+          "value": "9.2",
+          "unit": "tok/s",
+          "note": "120 replies"
+        }
+      ],
+      "findings": [
+        "Alone, the live TensorFold median of 59.9 tok/s sits inside the leaderboard's range for that setup (54.9 to 69.8 tok/s across chat, writing and coding). This is one week and one setup.",
+        "Two requests at once cost TensorFold 38% of each reply's speed, and vLLM 14%. vLLM was already four times slower alone; this sample cannot say why it lost less.",
+        "A single figure is misleading: the best recorded Flash Next reply on TensorFold reached 140.4 tok/s, more than twice the median. That lane ran with speculative decoding; its share of the spread is unknown.",
+        "Ollama's gpt-oss fell from 31.8 tok/s alone to between 13.5 and 15.8 at three to five requests, each with few samples."
+      ],
+      "outcome": "These figures stay out of the leaderboard medians. They describe what happened to this machine's traffic in one week, not which engine is faster under equal conditions.",
+      "evidence": [
+        {
+          "label": "Records",
+          "value": "7,901 stored",
+          "note": "request timelines from 15 to 30 October; the table reads the last seven days"
+        },
+        {
+          "label": "Definition",
+          "value": "One formula",
+          "note": "tokens after the first output, divided by the time from first to last output"
+        },
+        {
+          "label": "Requests running",
+          "value": "At dispatch",
+          "note": "the count when the gateway sent the request, including itself"
+        },
+        {
+          "label": "Controlled?",
+          "value": "No",
+          "note": "prompts, reply lengths and clients all varied"
+        }
+      ],
+      "tables": [
+        {
+          "title": "Median speed per reply, by requests running",
+          "sub": "Last seven days to 30 October 18:09 UTC. Samples in brackets.",
+          "columns": [
+            {
+              "label": "Setup",
+              "right": false
+            },
+            {
+              "label": "1",
+              "right": true
+            },
+            {
+              "label": "2",
+              "right": true
+            },
+            {
+              "label": "3",
+              "right": true
+            },
+            {
+              "label": "4",
+              "right": true
+            },
+            {
+              "label": "5",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Flash Next, TensorFold",
+              "59.9 (563)",
+              "36.9 (77)",
+              "21.2 (14)",
+              "24.6 (3)",
+              "12.7 (1)"
+            ],
+            [
+              "Flash Next NVFP4, vLLM",
+              "15.0 (294)",
+              "12.9 (309)",
+              "10.3 (149)",
+              "9.2 (120)",
+              "10.6 (120)"
+            ],
+            [
+              "Flash Next NVFP4, TensorFold",
+              "54.1 (186)",
+              "29.5 (1)",
+              "—",
+              "—",
+              "—"
+            ],
+            [
+              "gpt-oss 120B, Ollama",
+              "31.8 (44)",
+              "21.9 (19)",
+              "13.5 (15)",
+              "15.8 (4)",
+              "14.3 (11)"
+            ],
+            [
+              "27B NVFP4, vLLM",
+              "10.2 (12)",
+              "8.9 (3)",
+              "—",
+              "—",
+              "—"
+            ]
+          ],
+          "note": "tok/s per reply. A dash means no replies at that level. Cells under about ten samples are anecdotes, not medians worth quoting."
+        }
+      ],
+      "method": "A read-only query against the gateway's own request store, using the same generation-speed formula as its Speeds page. Only streamed, successful generation requests long enough to time are counted. No model was loaded, stopped or changed for this study. Prompts and replies are not part of the sample.",
+      "caveats": [
+        "This is not an engine comparison. The lanes ran at different times, on different work, and the models were not all loaded together.",
+        "TensorFold ran with speculative decoding and vLLM did not. That accounts for an unknown part of the gap.",
+        "The count of requests running is taken once, at dispatch. A reply can start alone and finish beside three others.",
+        "Long-prompt stalls cut other replies' generation speed, so they can pull these medians down. See the 29 October study."
+      ],
+      "sources": [
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#30-october-2026--seven-days-of-live-speeds",
+          "note": "Public summary of this sample and its limits."
+        },
+        {
+          "label": "SparkBench source history",
+          "url": "https://github.com/LexiLominite/sparkbench/commits/main/",
+          "note": "The public record for how benchmark claims and study wording change over time."
+        }
+      ],
+      "csv": "study-live-speeds-20261030.csv"
+    },
+    {
+      "id": "control-plane-followup-20261030",
+      "kind": "follow-up",
+      "date": "2026-10-30",
+      "order": 2,
+      "title": "Two weeks after the 99.1% key",
+      "evidence_level": "Live records and release notes",
+      "status": "Partly closed; qualification still unrun",
+      "question": "The 14 October review said one shared key hid almost all app identity, and the 12 October study showed speed readings mixing waiting with typing. What changed?",
+      "answer": "The shared key carried 99.1% of requests in the 14 October sample and 7.9% in the week to 30 October, with 13 keys active. Request timelines and a single per-reply speed formula are released. The Qualification Lab comparison the review called for has been prepared but has not run.",
+      "headline": [
+        {
+          "label": "Shared Default key",
+          "value": "7.9%",
+          "note": "400 of 5,049 requests, was 99.1%"
+        },
+        {
+          "label": "Active keys",
+          "value": "13",
+          "note": "23 to 30 October"
+        },
+        {
+          "label": "Stored timelines",
+          "value": "7,901",
+          "note": "15 to 30 October"
+        },
+        {
+          "label": "Qualification Lab compare",
+          "value": "Not run",
+          "note": "needs an approved window"
+        }
+      ],
+      "findings": [
+        "Clients moved to named keys, so per-app attribution now has real identity under it. The largest single key carried 26.1% of the week's requests.",
+        "The old speed reading was wrong in two ways. A 60k-token prompt read for 40 s made a 50 tok/s reply show as 12 tok/s, and with four tokens per chunk the live count read a quarter of the truth.",
+        "One definition now serves the Inspector, Last, Best, Newest and Now speeds: tokens after the first output, over the time from first to last output. This is what the 12 October study needed in order to stop reporting 4 tok/s for a reply that was mostly waiting.",
+        "A one-click Qualification Lab version comparison exists in the console. It has been planned and not started, so promotion from reproducible evidence remains unproven."
+      ],
+      "outcome": "The 14 October review stays published as written. This entry records what later happened to each of its recommendations, and the 14 October numbers are unchanged.",
+      "evidence": [
+        {
+          "label": "Key shares",
+          "value": "Queried live",
+          "note": "counts per key only; no key name but Default is used here, and no secret was read"
+        },
+        {
+          "label": "Speed fix",
+          "value": "Released 22 Oct",
+          "note": "real TensorFold chunk sizes are not recorded as checked"
+        },
+        {
+          "label": "Fair scheduling",
+          "value": "Not assessed",
+          "note": "no claim is made either way"
+        },
+        {
+          "label": "Qualification",
+          "value": "Unrun",
+          "note": "windows await owner approval"
+        }
+      ],
+      "tables": [
+        {
+          "title": "The review's items, then and now",
+          "sub": "14 October against 30 October",
+          "columns": [
+            {
+              "label": "Item",
+              "right": false
+            },
+            {
+              "label": "14 Oct",
+              "right": false
+            },
+            {
+              "label": "30 Oct",
+              "right": false
+            }
+          ],
+          "rows": [
+            [
+              "Requests on the shared key",
+              "99.1%",
+              "7.9%"
+            ],
+            [
+              "Request timeline",
+              "12 narrow tests only",
+              "Stored by the gateway"
+            ],
+            [
+              "Per-reply speed (from the 12 Oct study)",
+              "Mixed with queue and prompt reading",
+              "One generation formula"
+            ],
+            [
+              "Qualification Lab comparison",
+              "Proposed",
+              "Prepared, never started"
+            ]
+          ]
+        }
+      ],
+      "protocol": [
+        "Count requests per key over the seven days ending 30 October, against the same store as the 14 October sample.",
+        "Check the stored request timelines by date range.",
+        "Read the release notes for what shipped, and the open-items list for what did not run.",
+        "Report only what those records show."
+      ],
+      "caveats": [
+        "The 99.1% and 7.9% samples are different weeks with different traffic: 16,754 requests then and 5,049 now.",
+        "A named key shows which client called, not that fairness between clients is enforced.",
+        "The 60k-token and quarter-rate cases are worked examples from the fix's own write-up, not a new measurement. The formula's accuracy on real TensorFold chunk sizes is not recorded as checked."
+      ],
+      "sources": [
+        {
+          "label": "The 14 October review",
+          "url": "#study/measurement-control-plane-20261014",
+          "note": "The original findings, unedited."
+        },
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#30-october-2026--control-plane-follow-up",
+          "note": "Public summary of this follow-up."
+        }
+      ],
+      "csv": "study-control-plane-followup-20261030.csv"
+    },
+    {
+      "id": "video-limits-20261030",
+      "kind": "runtime qualification",
+      "date": "2026-10-30",
+      "order": 1,
+      "title": "The real size limit on local video is the JSON body",
+      "evidence_level": "Source limits, CPU decode, one GPU answer per engine",
+      "status": "Path checked on short synthetic clips",
+      "question": "How much video can a local model on the Spark really take, and does the answer hold up on a real GPU?",
+      "answer": "On TensorFold 0.3.6.3 the loader says 64 MiB, but the server refuses any JSON body over 32 MiB, so a base64 clip tops out near 24 MiB. Frame sampling holds the token cost down: in an isolated decode, five minutes of 720p cost about the same as one minute of 1080p, though that longer clip is over the sendable limit.",
+      "headline": [
+        {
+          "label": "Largest clip, 0.3.6.3",
+          "value": "~24",
+          "unit": "MiB",
+          "note": "not the 64 MiB the loader names"
+        },
+        {
+          "label": "Largest clip, 0.6.6",
+          "value": "16",
+          "unit": "MiB",
+          "note": "per video; 20 MiB per request"
+        },
+        {
+          "label": "Two-minute clip",
+          "value": "27,527",
+          "unit": "tokens",
+          "note": "read in 23 s on Flash Next"
+        },
+        {
+          "label": "vLLM load, one run",
+          "value": "550",
+          "unit": "s",
+          "note": "before its first video answer"
+        }
+      ],
+      "findings": [
+        "The limit that matters is not the one in the video code. Base64 adds a third to a clip's size, so a 29.7 MB file needs 39.6 MB of body. Going by the server source, it is refused before any frame is decoded; no oversized request was sent.",
+        "Frames are sampled at up to 2 per second, with at most 256 per clip. By default the token cost is capped at 16,384 per video, so a longer clip mostly costs detail, not tokens.",
+        "With the budget raised to 32,768 tokens, Flash Next on TensorFold read a two-minute test clip of six colours in 23 s and named all six in order.",
+        "Flash Next NVFP4 on vLLM answered a short colour clip correctly after a 550 s load, and gemma4:12b on Ollama answered a spoken clip through native audio input, with no separate transcription step.",
+        "TensorFold 0.6.6 refuses vision for both NVFP4 Flash Next exports, so a video lane on that format currently means vLLM."
+      ],
+      "outcome": "Clips over the limit must be shrunk before they reach the engine. Because sampling discards most frames anyway, downscaling should lose little detail, though quality was not scored.",
+      "evidence": [
+        {
+          "label": "Decode runs",
+          "value": "CPU only",
+          "note": "each version's own video code; no GPU, 29 October"
+        },
+        {
+          "label": "GPU answers",
+          "value": "3 passed",
+          "note": "one clip per engine, 30 October"
+        },
+        {
+          "label": "Token counts",
+          "value": "Matched",
+          "note": "0.3.6.3 and 0.6.6 agreed on the two clips both accept"
+        },
+        {
+          "label": "Answer quality",
+          "value": "Not scored",
+          "note": "synthetic clips with known answers only"
+        }
+      ],
+      "tables": [
+        {
+          "title": "What a clip costs before the model sees it",
+          "sub": "Measured with the engine's own video code on TensorFold, CPU only",
+          "columns": [
+            {
+              "label": "Clip",
+              "right": false
+            },
+            {
+              "label": "Size",
+              "right": true
+            },
+            {
+              "label": "Frames kept",
+              "right": true
+            },
+            {
+              "label": "Prompt tokens",
+              "right": true
+            },
+            {
+              "label": "Decode",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "6 s, 640×360, 10 fps",
+              "13 KB",
+              "12",
+              "1,384",
+              "0.2 s"
+            ],
+            [
+              "60 s, 1080p, 30 fps",
+              "13.2 MB",
+              "120",
+              "16,386",
+              "1.1 s"
+            ],
+            [
+              "5 min, 720p, 30 fps",
+              "29.7 MB",
+              "256",
+              "16,609",
+              "2.1 s"
+            ]
+          ],
+          "note": "The five-minute clip decodes in this isolated test, but a real request is refused because its base64 body would be 39.6 MB."
+        },
+        {
+          "title": "Engine limits",
+          "sub": "Read from each version's source on this machine",
+          "columns": [
+            {
+              "label": "Limit",
+              "right": false
+            },
+            {
+              "label": "0.3.6.3",
+              "right": true
+            },
+            {
+              "label": "0.6.6",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Per video, loader",
+              "64 MiB",
+              "16 MiB"
+            ],
+            [
+              "Per request, loader",
+              "96 MiB",
+              "20 MiB"
+            ],
+            [
+              "Request body",
+              "32 MiB",
+              "32 MiB"
+            ],
+            [
+              "Largest clip in practice",
+              "~24 MiB",
+              "16 MiB"
+            ]
+          ]
+        }
+      ],
+      "protocol": [
+        "Read the limits from the installed engine source, without loading anything on the GPU.",
+        "Run each engine version's own video code in a CPU-only container against three generated clips.",
+        "In an approved window, run capped test containers with synthetic clips whose correct answer is known.",
+        "Restore the original model and confirm it is ready."
+      ],
+      "caveats": [
+        "Each GPU check is one clip and one answer. That proves the path works, not how well the model understands video.",
+        "Test clips are generated colours or short speech. Real footage was not tested.",
+        "Video on TensorFold 0.6.6 was checked in code and on the CPU, never with a live GPU answer.",
+        "The 550 s load was one run with the memory cap in place. It is not a load-time benchmark."
+      ],
+      "sources": [
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#30-october-2026--video-input-limits",
+          "note": "Public summary of the limits and live checks."
+        },
+        {
+          "label": "SparkBench source history",
+          "url": "https://github.com/LexiLominite/sparkbench/commits/main/",
+          "note": "The public record for how benchmark claims and study wording change over time."
+        }
+      ],
+      "csv": "study-video-limits-20261030.csv"
+    },
+    {
+      "id": "agent-stall-20261029",
+      "kind": "field diagnosis",
+      "date": "2026-10-29",
+      "order": 2,
+      "title": "Why one long prompt freezes every other agent",
+      "evidence_level": "Live baseline, flagged contaminated",
+      "status": "Diagnosed; proposed fixes not tested",
+      "question": "In the 12 October study, long requests sometimes crawled at 4 tok/s. With agents sharing Flash Next NVFP4 on vLLM, what is the machine actually waiting for?",
+      "answer": "Page faults. A 60k-token prompt took 278 s to read and dropped two other agents from 11.3 to 0.2 tok/s. Reading is stuck near 215 tok/s, which fits page faults on a 47.7 GiB table that lives mostly on disk, served one at a time by a single kernel thread.",
+      "headline": [
+        {
+          "label": "Other agents, during",
+          "value": "0.2",
+          "unit": "tok/s",
+          "note": "from 11.3, then back to 11.0"
+        },
+        {
+          "label": "Reading 59,591 tokens",
+          "value": "278",
+          "unit": "s",
+          "note": "214 tok/s"
+        },
+        {
+          "label": "Fault ceiling",
+          "value": "~4,000",
+          "unit": "/s",
+          "note": "3,600 to 4,500 major faults"
+        },
+        {
+          "label": "Time under 1 tok/s",
+          "value": "43%",
+          "note": "of 19 hours of real use"
+        }
+      ],
+      "findings": [
+        "Nothing was stuck. The prompt is read in steps of 1,568 tokens, each taking about 7 s, and each waiting stream gets exactly one token per step. A 60k-token prompt is 38 such steps.",
+        "The counters point at a table, not the GPU. Weights take 73.8 GiB and the KV cache 14.6 GiB, leaving page cache for at most about 37% of the 47.7 GiB table (less during this cold baseline). Each token costs 10 to 16 major faults, and 4,000 faults a second divided by 15 gives about 270 tok/s.",
+        "Decoding alone looks limited by something else again. At 14 to 15 tok/s one engine thread sat at 100% of a CPU while the GPU drew 31 W, in a 10 s read-only sample. The reasoned cause is launching thousands of small kernels one by one, and its 95% utilisation reading would then only mean work is queued.",
+        "More requests buy little. The 19-hour log shows 14.0 tok/s in total with one request running, 25.0 with two, 30.3 with three and 31.8 with four.",
+        "Prefix reuse works and matters. A growing conversation fell from 13.8 s to first token on turn one to 3.3, 3.4 and 2.5 s, though reuse moves in blocks of 1,568 tokens.",
+        "Two common suspects were cleared. Swap barely moved, by 0.02 GiB at most, and --gpu-memory-utilization is ignored on this setup because the KV cache size is set explicitly."
+      ],
+      "outcome": "Smaller prefill steps would not fix this alone if reading speed is independent of step size. By the model below, a gap under 1 s needs about 150 tokens per step, and keeping half speed needs 16, which doubles the long read. Reading itself must get 5 to 10 times faster. The likeliest route is reading the needed rows ahead of each step, and it has not been built.",
+      "evidence": [
+        {
+          "label": "Engine log",
+          "value": "19 hours",
+          "note": "real traffic, at most 4 agents; 91 stalls of 30 s or more, longest 3,640 s"
+        },
+        {
+          "label": "Baseline",
+          "value": "Contaminated",
+          "note": "other agents used the engine for 26 to 305 s of each scenario"
+        },
+        {
+          "label": "Page cache",
+          "value": "Cold",
+          "note": "the model had restarted; 7.8 to 13 GiB of the table was cached"
+        },
+        {
+          "label": "Experiments",
+          "value": "None run",
+          "note": "no test window was approved"
+        }
+      ],
+      "tables": [
+        {
+          "title": "The engine's own log, by requests running",
+          "sub": "28 October 12:49 to 29 October 10:06 UTC",
+          "columns": [
+            {
+              "label": "Requests",
+              "right": true
+            },
+            {
+              "label": "Share of time",
+              "right": true
+            },
+            {
+              "label": "Total tok/s when moving",
+              "right": true
+            },
+            {
+              "label": "Per request",
+              "right": true
+            },
+            {
+              "label": "Time under 1 tok/s",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "1",
+              "19%",
+              "14.0",
+              "14.0",
+              "2%"
+            ],
+            [
+              "2",
+              "22%",
+              "25.0",
+              "12.5",
+              "35%"
+            ],
+            [
+              "3",
+              "24%",
+              "30.3",
+              "10.1",
+              "69%"
+            ],
+            [
+              "4",
+              "33%",
+              "31.8",
+              "8.0",
+              "60%"
+            ]
+          ]
+        },
+        {
+          "title": "The live baseline",
+          "sub": "vLLM 0.30.0, 4 slots, 237,568 context, 14.57 GiB KV cache",
+          "columns": [
+            {
+              "label": "Scenario",
+              "right": false
+            },
+            {
+              "label": "Result",
+              "right": false
+            }
+          ],
+          "rows": [
+            [
+              "One agent, 2k prompt, 512 tokens",
+              "14.3–14.6 tok/s; first token 7.5–8.1 s"
+            ],
+            [
+              "Six agents",
+              "23.7 tok/s total, 11.5 each; first token median 54 s, worst 88 s"
+            ],
+            [
+              "Two agents, then a 59,591-token prompt",
+              "Agents 11.3 → 0.2 → 11.0 tok/s; gap p50 6.9 s, p99 9.3 s"
+            ],
+            [
+              "Growing conversation, 3.6k–5.5k tokens",
+              "First token 13.8, 3.3, 3.4, 2.5 s; 59% prefix hits"
+            ]
+          ]
+        },
+        {
+          "title": "What prefill step size should do",
+          "sub": "A model from the measured reading speed. No row is a direct measurement.",
+          "columns": [
+            {
+              "label": "Step, tokens",
+              "right": true
+            },
+            {
+              "label": "Gap for a waiting agent",
+              "right": true
+            },
+            {
+              "label": "Its speed",
+              "right": true
+            },
+            {
+              "label": "Time to read 60k",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "1,568",
+              "7.3 s",
+              "0.1 tok/s",
+              "280 s"
+            ],
+            [
+              "256",
+              "1.25 s",
+              "0.8 tok/s",
+              "293 s"
+            ],
+            [
+              "128",
+              "0.66 s",
+              "1.5 tok/s",
+              "308 s"
+            ],
+            [
+              "16",
+              "0.14 s",
+              "7.2 tok/s",
+              "521 s"
+            ]
+          ],
+          "note": "The 1,568 row approximates the measured 278 s, 6.9 s gap and 0.2 tok/s. The rest assume reading speed does not depend on step size, which is untested."
+        }
+      ],
+      "method": "A streaming benchmark timed every token through the gateway while host counters sampled once a second. A separate parse covered 19 hours of the engine's own ten-second log. Nothing on the machine was stopped, started or changed.",
+      "caveats": [
+        "Every baseline scenario was flagged contaminated, because the live engine stayed busy. The numbers are real but not a clean baseline.",
+        "Each scenario ran once. The controlled test windows never ran, so every proposed fix is a prediction.",
+        "This describes one model, one engine patch and one profile. It does not describe vLLM or NVFP4 in general.",
+        "The per-token fault count and the fault ceiling explain the reading speed arithmetically; removing the bottleneck has not been tried."
+      ],
+      "sources": [
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#29-october-2026--why-parallel-agents-stall",
+          "note": "Public summary of the diagnosis and its limits."
+        },
+        {
+          "label": "The 12 October observation",
+          "url": "#study/prefill-contention-20261012",
+          "note": "The first sighting of this behaviour, on another engine."
+        }
+      ],
+      "csv": "study-agent-stall-20261029.csv"
+    },
+    {
+      "id": "memory-guard-20261029",
+      "kind": "operational incident",
+      "date": "2026-10-29",
+      "order": 1,
+      "title": "An idle server held 85 GiB, then a trial froze the machine",
+      "evidence_level": "Operations records plus one capped run",
+      "status": "Cap shipped; its reach over GPU memory unverified",
+      "question": "With 121 GiB shared between CPU and GPU, what actually goes wrong when memory runs out, and what can a container limit do about it?",
+      "answer": "An idle engine pinned about 85 GiB at 0.14% CPU, and an uncapped vLLM 0.32 trial was recorded as freezing the whole machine. Trials now run under a 110 GiB limit with a watchdog. What remains unknown is whether that limit binds GPU allocations on unified memory at all.",
+      "headline": [
+        {
+          "label": "Idle server held",
+          "value": "~85",
+          "unit": "GiB",
+          "note": "at 0.14% CPU"
+        },
+        {
+          "label": "Trial memory cap",
+          "value": "110",
+          "unit": "GiB",
+          "note": "of 121; swap capped equally"
+        },
+        {
+          "label": "Watchdog line",
+          "value": "2",
+          "unit": "GiB",
+          "note": "available, two checks in a row"
+        },
+        {
+          "label": "Capped load",
+          "value": "550",
+          "unit": "s",
+          "note": "17 GiB stayed free"
+        }
+      ],
+      "findings": [
+        "Idle is not free. A TensorFold server with 237,568 context and 4 slots was doing nothing when inspected on 26 October, yet about 85 GiB of unified memory was attributed to its weights, KV cache and workspace. It was stopped; the figure is approximate.",
+        "One machine has no margin for this model's table. Weights of 73.8 GiB plus the 47.7 GiB table total 121.5 GiB of the 121.7 GiB the OS can see. The plan written for the vLLM 0.32 trial dropped the memory-mapping settings that normally keep that table on disk. That is a plausible cause, but the freeze left no logged figures to prove it.",
+        "On the same day a separate log records the machine unreachable for 12 minutes at 98% memory, followed by a reboot. Whether that was this trial is not established.",
+        "A limit does not help unless swap is limited too, which is why the memory and swap caps are set equal. The watchdog is a second line that removes the container while it is still loading.",
+        "A capped load has now passed once: Flash Next NVFP4 on vLLM loaded in 550 s under 110 GiB with 17 GiB free, and answered a request."
+      ],
+      "outcome": "Trial launches now carry the cap by default. The vLLM 0.32 retry, the TensorFold 1.x trial and the speed-lab windows have not run, and each is supposed to run only under this cap.",
+      "evidence": [
+        {
+          "label": "Idle server",
+          "value": "Observed",
+          "note": "26 October; no before-and-after free-memory reading kept"
+        },
+        {
+          "label": "The freeze",
+          "value": "Recorded",
+          "note": "as an event, 29 October, with no memory timeline"
+        },
+        {
+          "label": "Capped load",
+          "value": "One run",
+          "note": "30 October, with the original model restored after"
+        },
+        {
+          "label": "GPU allocations",
+          "value": "Unknown",
+          "note": "page cache and mapped files count against the limit; driver memory may not"
+        }
+      ],
+      "tables": [
+        {
+          "title": "Where this model's memory goes",
+          "sub": "Flash Next NVFP4 on vLLM, 4 slots, 237,568 context",
+          "columns": [
+            {
+              "label": "Part",
+              "right": false
+            },
+            {
+              "label": "GiB",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Visible to the OS",
+              "121.7"
+            ],
+            [
+              "Weights",
+              "73.8"
+            ],
+            [
+              "N-gram embedding table, mapped from disk",
+              "47.7"
+            ],
+            [
+              "KV cache",
+              "14.57"
+            ],
+            [
+              "Page cache left for the table",
+              "~17.6"
+            ]
+          ],
+          "note": "The parts add up to more than the machine, which is the point: the table cannot be fully resident. Figures from the 29 October diagnosis."
+        }
+      ],
+      "protocol": [
+        "Attribute memory per process and container on the running machine.",
+        "Add a container memory limit with an equal swap limit to every trial launch.",
+        "Add a watchdog on available memory during test-window loads.",
+        "Run one capped load in an approved window and restore the original model afterwards."
+      ],
+      "caveats": [
+        "One capped load staying under the limit does not show that the limit caused it. It may simply not have needed more.",
+        "The possible cause of the freeze is inferred from the trial's plan and the memory arithmetic. It was not reproduced, and should not be.",
+        "The cap applies to trial launches. The two qualified images run exactly as before.",
+        "The ~85 GiB figure is a rounded attribution, not a controlled measurement."
+      ],
+      "sources": [
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#29-october-2026--memory-limits-after-a-freeze",
+          "note": "Public summary of the incident and cap."
+        },
+        {
+          "label": "The 4 October memory study",
+          "url": "#study/kv-reservation-20261004",
+          "note": "An earlier case of large memory that was a serving choice, not a leak."
+        }
+      ],
+      "csv": "study-memory-guard-20261029.csv"
     }
   ],
   "timeline": [
@@ -11994,6 +12834,46 @@
       "study_id": "measurement-control-plane-20261014",
       "summary": "A shared key hid 99.1% of app identity; reproducible qualification needs request timelines, immutable fingerprints, exclusive reservation and verified rollback.",
       "link": "#study/measurement-control-plane-20261014"
+    },
+    {
+      "date": "2026-10-29",
+      "title": "Why one long prompt freezes every other agent",
+      "id": "agent-stall-20261029",
+      "study_id": "agent-stall-20261029",
+      "summary": "A 60k-token prompt took 278 s to read and cut two other agents to 0.2 tok/s. Reading is capped by page faults on a 47.7 GiB table.",
+      "link": "#study/agent-stall-20261029"
+    },
+    {
+      "date": "2026-10-29",
+      "title": "An idle 85 GiB, a frozen machine and a memory cap",
+      "id": "memory-guard-20261029",
+      "study_id": "memory-guard-20261029",
+      "summary": "An idle server pinned about 85 GiB and an uncapped trial was recorded as freezing the Spark. Trials now run under 110 GiB; its effect on GPU memory is unverified.",
+      "link": "#study/memory-guard-20261029"
+    },
+    {
+      "date": "2026-10-30",
+      "title": "The real size limit on local video",
+      "id": "video-limits-20261030",
+      "study_id": "video-limits-20261030",
+      "summary": "The JSON body, not the video loader, limits a clip to about 24 MiB. Three engines answered test clips on the GPU.",
+      "link": "#study/video-limits-20261030"
+    },
+    {
+      "date": "2026-10-30",
+      "title": "Two weeks after the 99.1% key",
+      "id": "control-plane-followup-20261030",
+      "study_id": "control-plane-followup-20261030",
+      "summary": "The shared key fell to 7.9% of requests. Timelines and honest per-reply speed shipped; the version comparison has not run.",
+      "link": "#study/control-plane-followup-20261030"
+    },
+    {
+      "date": "2026-10-30",
+      "title": "Seven days of live agent speeds",
+      "id": "live-speeds-20261030",
+      "study_id": "live-speeds-20261030",
+      "summary": "Flash Next on TensorFold: 59.9 tok/s alone, 36.9 with two running. NVFP4 on vLLM: 15.0 alone, 9.2 with four.",
+      "link": "#study/live-speeds-20261030"
     }
   ]
 }

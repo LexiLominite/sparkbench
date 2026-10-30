@@ -1,0 +1,7 @@
+Where this model's memory goes
+Part,GiB
+Visible to the OS,121.7
+Weights,73.8
+"N-gram embedding table, mapped from disk",47.7
+KV cache,14.57
+Page cache left for the table,~17.6

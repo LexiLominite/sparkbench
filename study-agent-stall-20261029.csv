@@ -1,0 +1,20 @@
+"The engine's own log, by requests running"
+Requests,Share of time,Total tok/s when moving,Per request,Time under 1 tok/s
+1,19%,14.0,14.0,2%
+2,22%,25.0,12.5,35%
+3,24%,30.3,10.1,69%
+4,33%,31.8,8.0,60%
+
+The live baseline
+Scenario,Result
+"One agent, 2k prompt, 512 tokens",14.3–14.6 tok/s; first token 7.5–8.1 s
+Six agents,"23.7 tok/s total, 11.5 each; first token median 54 s, worst 88 s"
+"Two agents, then a 59,591-token prompt","Agents 11.3 → 0.2 → 11.0 tok/s; gap p50 6.9 s, p99 9.3 s"
+"Growing conversation, 3.6k–5.5k tokens","First token 13.8, 3.3, 3.4, 2.5 s; 59% prefix hits"
+
+What prefill step size should do
+"Step, tokens",Gap for a waiting agent,Its speed,Time to read 60k
+"1,568",7.3 s,0.1 tok/s,280 s
+256,1.25 s,0.8 tok/s,293 s
+128,0.66 s,1.5 tok/s,308 s
+16,0.14 s,7.2 tok/s,521 s

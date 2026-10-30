@@ -78,6 +78,40 @@ Boot history recorded 2,107 powered-on hours across 20 boots from 18 July throug
 
 This is an estimate, not a utility-grade measurement. The Spark exposes a GPU power sensor, not wall-socket draw; the 12 W non-GPU allowance must be replaced by a plug-in meter to validate total-system energy. July through September may also be understated because the machine could have spent time on an earlier, higher-idle-power software state. The downloadable CSV retains the all-time, 30-day and seven-day estimates and their assumptions.
 
+## 29 October 2026 — why parallel agents stall
+
+**Evidence class:** live baseline and engine logs, every scenario flagged contaminated; no controlled window ran.
+
+Flash Next NVFP4 on vLLM 0.30.0 (4 slots, 237,568 context, 14.57 GiB KV cache) was timed through the gateway while other agents kept using it. One agent reached 14.3–14.6 tok/s. Two agents fell from 11.3 to 0.2 tok/s while a 59,591-token prompt was read for 278 s at 214 tok/s, then recovered to 11.0. Prefill advances in steps of 1,568 tokens at about 7 s each, and each waiting stream gets one token per step.
+
+The counters point at major page faults on a 47.7 GiB embedding table, of which at most about 37% fits in page cache: 10–16 faults per token against a ceiling of 3,600–4,500 per second. Decode alone looks limited by one CPU thread launching kernels, with the GPU at 31 W; this was observed for 10 s and the cause is reasoned, not tested. In 19 hours of the engine's own log the engine produced under 1 tok/s for 43% of the time. Chunk-size figures are a model and every proposed fix is an untested prediction. No model or setting was changed.
+
+## 29 October 2026 — memory limits after a freeze
+
+**Evidence class:** operations records plus one capped load; the freeze has no memory timeline.
+
+On 26 October an idle TensorFold server at 0.14% CPU was found holding about 85 GiB of unified memory and was stopped. On 29 October an uncapped vLLM 0.32 trial was recorded as freezing the whole machine. Its plan removed the memory-mapping settings for a table that, with the weights, totals 121.5 of 121.7 GiB; that is a plausible cause, not a proven one. A separate log the same day records 12 minutes unreachable at 98% memory followed by a reboot, and the two records are not established to be one event.
+
+Trial launches now carry a 110 GiB limit with an equal swap limit, and test windows remove a loading container when available memory stays under 2 GiB on two checks in a row. One capped load has passed: 550 s, 17 GiB free. Whether the limit bounds GPU allocations on unified memory is unverified.
+
+## 30 October 2026 — video input limits
+
+**Evidence class:** source inspection and CPU-only decode runs, plus one GPU answer per engine.
+
+Going by its source, TensorFold 0.3.6.3 names 64 MiB per video but refuses any request body over 32 MiB, which limits a base64 clip to about 24 MiB; 0.6.6 limits a video to 16 MiB. Sampling kept token cost close across clips: 16,386 tokens for 60 s of 1080p and 16,609 for 5 minutes of 720p. On the GPU, Flash Next on TensorFold read a two-minute clip (27,527 tokens) in 23 s, Flash Next NVFP4 on vLLM answered a short clip after a 550 s load, and gemma4:12b on Ollama answered a spoken clip through native audio input. These are synthetic clips with known answers. Video understanding was not scored.
+
+## 30 October 2026 — control-plane follow-up
+
+**Evidence class:** read-only query of live usage records plus release notes.
+
+Over the seven days to 30 October the shared Default key carried 400 of 5,049 requests, or 7.9%, against 99.1% in the 14 October sample. Thirteen keys were active. The gateway held 7,901 request timelines from 15 to 30 October, and one generation-speed formula replaced readings that mixed in queueing and prompt reading; its accuracy on real TensorFold chunk sizes is not recorded as checked. The Qualification Lab version comparison is prepared and has not run. Fair scheduling was not assessed. The 14 October entry above stays as written.
+
+## 30 October 2026 — seven days of live speeds
+
+**Evidence class:** live request records, not a controlled comparison.
+
+Median per-reply generation speed by requests running at dispatch, for the seven days to 30 October: Flash Next on TensorFold 59.9 tok/s alone (563 replies) and 36.9 with two (77); Flash Next NVFP4 on vLLM 15.0 alone (294), 12.9 with two (309), 10.3 with three (149) and 9.2 with four (120). Prompts, reply lengths and clients varied, the lanes ran at different times and TensorFold used speculative decoding, so this is not an engine ranking. These figures are never folded into leaderboard medians.
+
 ## Source hierarchy
 
 For runtime and checkpoint behavior, SparkBench links to the upstream release, official documentation or primary model card. For local observations, the public study entry is a sanitized evidence summary derived from the retained private receipt. Private receipts are not published because they can contain machine paths, request bodies, generated output, process details or access material.

@@ -1,0 +1,12 @@
+What a clip costs before the model sees it
+Clip,Size,Frames kept,Prompt tokens,Decode
+"6 s, 640×360, 10 fps",13 KB,12,"1,384",0.2 s
+"60 s, 1080p, 30 fps",13.2 MB,120,"16,386",1.1 s
+"5 min, 720p, 30 fps",29.7 MB,256,"16,609",2.1 s
+
+Engine limits
+Limit,0.3.6.3,0.6.6
+"Per video, loader",64 MiB,16 MiB
+"Per request, loader",96 MiB,20 MiB
+Request body,32 MiB,32 MiB
+Largest clip in practice,~24 MiB,16 MiB

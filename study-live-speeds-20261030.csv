@@ -1,0 +1,7 @@
+"Median speed per reply, by requests running"
+Setup,1,2,3,4,5
+"Flash Next, TensorFold",59.9 (563),36.9 (77),21.2 (14),24.6 (3),12.7 (1)
+"Flash Next NVFP4, vLLM",15.0 (294),12.9 (309),10.3 (149),9.2 (120),10.6 (120)
+"Flash Next NVFP4, TensorFold",54.1 (186),29.5 (1),—,—,—
+"gpt-oss 120B, Ollama",31.8 (44),21.9 (19),13.5 (15),15.8 (4),14.3 (11)
+"27B NVFP4, vLLM",10.2 (12),8.9 (3),—,—,—
