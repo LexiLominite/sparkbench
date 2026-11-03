@@ -112,6 +112,18 @@ Over the seven days to 30 October the shared Default key carried 400 of 5,049 re
 
 Median per-reply generation speed by requests running at dispatch, for the seven days to 30 October: Flash Next on TensorFold 59.9 tok/s alone (563 replies) and 36.9 with two (77); Flash Next NVFP4 on vLLM 15.0 alone (294), 12.9 with two (309), 10.3 with three (149) and 9.2 with four (120). Prompts, reply lengths and clients varied, the lanes ran at different times and TensorFold used speculative decoding, so this is not an engine ranking. These figures are never folded into leaderboard medians.
 
+## 3 November 2026 — a week of failed requests
+
+**Evidence class:** live usage records (status and error code per request); one cause confirmed from the calling service's log and a probe.
+
+Over the seven days to 3 November 19:41 UTC, 2,800 of 9,788 requests from 18 keys did not succeed. 2,126 were one memory service on 31 October, refused in about 61 ms each by the two NVFP4 TensorFold builds served that day with "structured output needs xgrammar on the server"; the same client succeeded on the MLX build before and on vLLM after, and on 3 November the build then serving returned valid JSON for one JSON-schema and one JSON-object request. 396 were the Spark busy, loading or swapping a model, clustered on 29 to 31 October. 211 were cancels (186 apps closing the connection, 25 stopped by the owner), which the usage table had counted as failures; a change that leaves them out is prepared, not deployed. 43 were the request itself and 24 other engine errors. In the last 48 hours 10 of 1,317 requests failed, cancels left out. Why the NVFP4 builds refused and the current build does not was not traced.
+
+## 3 November 2026 — a reply budget that cannot fit
+
+**Evidence class:** live usage records, a reproduction against the live engine, one live check.
+
+An editor reserved 128,000 tokens for every reply against a 262,144-token window, so any conversation over 134,144 tokens was refused; six were on 2 November, the largest 134,555 tokens. The refusal arrived inside a stream that had already answered HTTP 200 and was recorded as an engine failure. Its longest reply in 693 successful ones was 14,909 tokens. It now asks for 32,768 and assumes a 216,000-token context (248,768 together); one request with the new budget answered in 1.0 s, and no long thread was retested. A gateway change that retries once with a reply that fits is tested against a simulated engine and not deployed.
+
 ## Source hierarchy
 
 For runtime and checkpoint behavior, SparkBench links to the upstream release, official documentation or primary model card. For local observations, the public study entry is a sanitized evidence summary derived from the retained private receipt. Private receipts are not published because they can contain machine paths, request bodies, generated output, process details or access material.

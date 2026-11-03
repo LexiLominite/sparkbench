@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_utc": "2026-10-30T19:50:27+00:00",
+  "updated_utc": "2026-11-03T20:30:00+00:00",
   "scope": "Text generation speed and serving measurements. No coding correctness, writing quality, vision accuracy or tool-use quality scores are claimed.",
   "profiles": [
     {
@@ -12740,6 +12740,358 @@
         }
       ],
       "csv": "study-memory-guard-20261029.csv"
+    },
+    {
+      "id": "failed-requests-20261103",
+      "kind": "live usage sample",
+      "date": "2026-11-03",
+      "order": 2,
+      "title": "What a week of failed requests was made of",
+      "evidence_level": "Live request records",
+      "status": "Observed; one cause reproduced, the rest classified from error codes",
+      "question": "The usage page showed thousands of failed requests across the agents. Were the agents broken, or the Spark?",
+      "answer": "Neither, for the most part. Of 2,800 non-success replies in seven days, 2,126 were one memory service asking two NVFP4 TensorFold builds for structured output they refused, all on one day. 396 were the Spark busy, loading or swapping a model. 211 were the apps themselves cancelling. In the last two days 10 of 1,317 requests failed, cancels left out.",
+      "headline": [
+        {
+          "label": "Requests",
+          "value": "9,788",
+          "unit": "",
+          "note": "18 keys, 27 Oct to 3 Nov 19:41 UTC"
+        },
+        {
+          "label": "Not a success",
+          "value": "2,800",
+          "unit": "",
+          "note": "28.6% of requests"
+        },
+        {
+          "label": "One cause, one day",
+          "value": "2,126",
+          "unit": "",
+          "note": "structured output refused, 31 October"
+        },
+        {
+          "label": "Last 48 hours",
+          "value": "10",
+          "unit": "failures",
+          "note": "of 1,317 requests, cancels left out"
+        }
+      ],
+      "findings": [
+        "On 31 October, 2,126 requests from one memory service were refused in about 61 ms each with \"structured output needs xgrammar on the server\". Every refusal came from the two NVFP4 TensorFold builds served that day. The same client succeeded on the MLX Flash Next build the night before and on Flash Next NVFP4 under vLLM afterwards.",
+        "On 3 November the TensorFold build then serving returned valid JSON for both a JSON-schema and a JSON-object request (one probe each, under a second). Its container has no xgrammar module, so how it keeps to the schema is not established here.",
+        "396 failures were the Spark's state, not the request: 137 queue timeouts, 127 model-not-loaded, 79 busy, 40 failed loads and 13 smaller cases. They cluster on 29 to 31 October, when models were being loaded and swapped.",
+        "211 replies were cancelled: 186 apps closing the connection and 25 stopped by the owner. A cancel is not a failure, but the usage table counted it as one; for one agent 21 of its 51 \"failed\" requests were cancels.",
+        "Only 43 failures were the request itself (23 prompts longer than the model reads, 13 unknown model names, 7 malformed or oversized bodies), and 24 were other engine errors."
+      ],
+      "outcome": "Spark Control's usage table was changed to leave cancels out of the failure count, name each key's causes and mute a badge whose newest failure is over a day old. That change is prepared and tested; it is not deployed at the time of writing. The structured-output refusals are a property of one runtime build, not of the clients.",
+      "evidence": [
+        {
+          "label": "Window",
+          "value": "7 days",
+          "note": "27 October 19:41 to 3 November 19:41 UTC"
+        },
+        {
+          "label": "Source",
+          "value": "Usage records",
+          "note": "status and error code per request, read-only"
+        },
+        {
+          "label": "Cause text",
+          "value": "Client log",
+          "note": "the engine's refusal text came from the calling service's own log; the gateway keeps only the code"
+        },
+        {
+          "label": "Controlled?",
+          "value": "No",
+          "note": "real traffic; one structured-output probe each way on 3 November"
+        }
+      ],
+      "tables": [
+        {
+          "title": "Every non-success reply, by cause",
+          "sub": "Seven days to 3 November 19:41 UTC; 9,788 requests, 6,988 succeeded.",
+          "columns": [
+            {
+              "label": "Cause",
+              "right": false
+            },
+            {
+              "label": "Replies",
+              "right": true
+            },
+            {
+              "label": "Share",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Structured output refused (one client, 31 Oct)",
+              "2,126",
+              "75.9%"
+            ],
+            [
+              "Spark busy, loading or swapping a model",
+              "396",
+              "14.1%"
+            ],
+            [
+              "Cancelled by the app or the owner",
+              "211",
+              "7.5%"
+            ],
+            [
+              "The request itself (too long, unknown model, bad body)",
+              "43",
+              "1.5%"
+            ],
+            [
+              "Other engine errors",
+              "24",
+              "0.9%"
+            ],
+            [
+              "Total",
+              "2,800",
+              "100%"
+            ]
+          ],
+          "note": "\"Spark busy\" is 137 queue timeouts, 127 model not loaded, 79 busy, 40 failed loads, 8 queue full, 2 updates, 2 still starting and 1 stopping. The editor's 6 in-stream refusals of 2 November count under other engine errors, as the gateway recorded them; see the reply-budget study."
+        },
+        {
+          "title": "By day",
+          "sub": "UTC days; the first and last are partial.",
+          "columns": [
+            {
+              "label": "Day",
+              "right": false
+            },
+            {
+              "label": "Requests",
+              "right": true
+            },
+            {
+              "label": "Succeeded",
+              "right": true
+            },
+            {
+              "label": "Failed",
+              "right": true
+            },
+            {
+              "label": "Cancelled",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "27 Oct",
+              "273",
+              "264",
+              "8",
+              "1"
+            ],
+            [
+              "28 Oct",
+              "608",
+              "496",
+              "31",
+              "81"
+            ],
+            [
+              "29 Oct",
+              "1,666",
+              "1,522",
+              "112",
+              "32"
+            ],
+            [
+              "30 Oct",
+              "1,347",
+              "1,251",
+              "90",
+              "6"
+            ],
+            [
+              "31 Oct",
+              "3,660",
+              "1,284",
+              "2,332",
+              "44"
+            ],
+            [
+              "1 Nov",
+              "1,292",
+              "1,239",
+              "7",
+              "46"
+            ],
+            [
+              "2 Nov",
+              "498",
+              "492",
+              "6",
+              "0"
+            ],
+            [
+              "3 Nov",
+              "444",
+              "440",
+              "3",
+              "1"
+            ]
+          ],
+          "note": "Failed leaves cancels out."
+        }
+      ],
+      "method": "Read-only queries against the gateway's usage records, which keep the status and error code of every request. Causes are grouped from those codes. The refusal text for the 31 October burst was read from the calling service's log. Two small structured-output requests on 3 November were the only requests made for this study; no model was loaded, stopped or changed.",
+      "caveats": [
+        "Error codes are the gateway's classification. A code such as queue timeout says where a request stopped, not why the Spark was busy.",
+        "Why the NVFP4 TensorFold builds refused structured output and the current build does not was not traced to a package or version.",
+        "Two of the failures in the last 48 hours were the author's own test requests."
+      ],
+      "sources": [
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#3-november-2026--a-week-of-failed-requests",
+          "note": "Public summary of this sample and its limits."
+        },
+        {
+          "label": "SparkBench source history",
+          "url": "https://github.com/LexiLominite/sparkbench/commits/main/",
+          "note": "The public record for how benchmark claims and study wording change over time."
+        }
+      ],
+      "csv": "study-failed-requests-20261103.csv"
+    },
+    {
+      "id": "reply-budget-20261103",
+      "kind": "field diagnosis",
+      "date": "2026-11-03",
+      "order": 1,
+      "title": "A reply budget that cannot fit the window",
+      "evidence_level": "Live request records and one live check",
+      "status": "Cause found; client fixed; gateway change prepared, not deployed",
+      "question": "An editor's agent failed on long threads while every other client worked. What was it asking for?",
+      "answer": "Room it could never have. The editor reserved 128,000 tokens for every reply. With a 134,555-token conversation that came to 262,555, 411 more than the model's 262,144-token window, so the engine refused. Its longest reply in 693 successful ones was 14,909 tokens. Asking for 32,768 fixed it.",
+      "headline": [
+        {
+          "label": "Model window",
+          "value": "262,144",
+          "unit": "tokens",
+          "note": "prompt and reply together"
+        },
+        {
+          "label": "Reply reserved",
+          "value": "128,000",
+          "unit": "tokens",
+          "note": "on every request"
+        },
+        {
+          "label": "Longest real reply",
+          "value": "14,909",
+          "unit": "tokens",
+          "note": "693 successful replies"
+        },
+        {
+          "label": "New reply budget",
+          "value": "32,768",
+          "unit": "tokens",
+          "note": "context claim 216,000"
+        }
+      ],
+      "findings": [
+        "The engine counts the reply budget against the window before it starts. A large budget does not make replies longer; it only shrinks the conversation the model will accept.",
+        "The refusal came inside a stream that had already answered HTTP 200, as an error event. The gateway recorded those 6 requests on 2 November as an engine failure (502), when the cause was the request's size.",
+        "Over 693 successful replies from the editor (31 October to 3 November) the ten longest ran from 6,216 to 14,909 tokens, and the largest prompt was 132,198 tokens.",
+        "The editor's settings also declared a 320,000-token completion limit, larger than the whole window."
+      ],
+      "outcome": "The editor now asks for 32,768-token replies and claims a 216,000-token context: 248,768 together, leaving 13,376 tokens for differences in token counting. A request with the new budget answered in 1.0 s. A gateway change that retries such a request once with a reply that fits, and records it as a size refusal rather than an engine fault, is tested against a simulated engine and not yet deployed.",
+      "evidence": [
+        {
+          "label": "Failures",
+          "value": "6",
+          "note": "2 November 16:22 to 17:41 UTC, all the same cause"
+        },
+        {
+          "label": "Refusal",
+          "value": "In-stream",
+          "note": "HTTP 200, then an error event, then the end of the stream"
+        },
+        {
+          "label": "Reply lengths",
+          "value": "693 replies",
+          "note": "successful requests from the editor's key"
+        },
+        {
+          "label": "Check",
+          "value": "One request",
+          "note": "new budget, live, 200 in 1.0 s; no long thread retested"
+        }
+      ],
+      "tables": [
+        {
+          "title": "Old and new editor settings",
+          "sub": "Against a 262,144-token window.",
+          "columns": [
+            {
+              "label": "Setting",
+              "right": false
+            },
+            {
+              "label": "Before",
+              "right": true
+            },
+            {
+              "label": "After",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Reply budget (sent as max_completion_tokens)",
+              "128,000",
+              "32,768"
+            ],
+            [
+              "Declared completion limit",
+              "320,000",
+              "32,768"
+            ],
+            [
+              "Context the editor assumes",
+              "232,000",
+              "216,000"
+            ],
+            [
+              "Context + reply",
+              "360,000",
+              "248,768"
+            ]
+          ],
+          "note": "Before, any conversation over 134,144 tokens was refused; after, the editor stops at 216,000 by its own count."
+        }
+      ],
+      "method": "Read-only queries against the gateway's usage records for the editor's key, the refusal text from a reproduction against the live engine, and one live request with the new settings. The editor's settings file was changed; the model was not.",
+      "caveats": [
+        "The editor counts tokens itself. The 13,376-token margin covers the difference seen so far, not a measured worst case.",
+        "A thread near the new limit was not retested.",
+        "The 32,768 budget is more than twice the longest reply seen; a client that writes longer replies needs its own figure."
+      ],
+      "sources": [
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#3-november-2026--a-reply-budget-that-cannot-fit",
+          "note": "Public summary of this diagnosis and its limits."
+        },
+        {
+          "label": "SparkBench source history",
+          "url": "https://github.com/LexiLominite/sparkbench/commits/main/",
+          "note": "The public record for how benchmark claims and study wording change over time."
+        }
+      ],
+      "csv": "study-reply-budget-20261103.csv"
     }
   ],
   "timeline": [

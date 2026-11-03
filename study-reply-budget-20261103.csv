@@ -1,0 +1,6 @@
+Old and new editor settings
+Setting,Before,After
+Reply budget (sent as max_completion_tokens),"128,000","32,768"
+Declared completion limit,"320,000","32,768"
+Context the editor assumes,"232,000","216,000"
+Context + reply,"360,000","248,768"

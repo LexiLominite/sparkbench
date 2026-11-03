@@ -1,0 +1,19 @@
+"Every non-success reply, by cause"
+Cause,Replies,Share
+"Structured output refused (one client, 31 Oct)","2,126",75.9%
+"Spark busy, loading or swapping a model",396,14.1%
+Cancelled by the app or the owner,211,7.5%
+"The request itself (too long, unknown model, bad body)",43,1.5%
+Other engine errors,24,0.9%
+Total,"2,800",100%
+
+By day
+Day,Requests,Succeeded,Failed,Cancelled
+27 Oct,273,264,8,1
+28 Oct,608,496,31,81
+29 Oct,"1,666","1,522",112,32
+30 Oct,"1,347","1,251",90,6
+31 Oct,"3,660","1,284","2,332",44
+1 Nov,"1,292","1,239",7,46
+2 Nov,498,492,6,0
+3 Nov,444,440,3,1
