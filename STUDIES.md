@@ -124,6 +124,36 @@ Over the seven days to 3 November 19:41 UTC, 2,800 of 9,788 requests from 18 key
 
 An editor reserved 128,000 tokens for every reply against a 262,144-token window, so any conversation over 134,144 tokens was refused; six were on 2 November, the largest 134,555 tokens. The refusal arrived inside a stream that had already answered HTTP 200 and was recorded as an engine failure. Its longest reply in 693 successful ones was 14,909 tokens. It now asks for 32,768 and assumes a 216,000-token context (248,768 together); one request with the new budget answered in 1.0 s, and no long thread was retested. A gateway change that retries once with a reply that fits is tested against a simulated engine and not deployed.
 
+## 4 December 2026 — Flash Next NVFP4 on TensorFold: three patches
+
+**Evidence class:** engine logs matched to request records; patch tests run inside each built image.
+
+NVIDIA's Qwen3.8 Flash Next NVFP4 export ran on a patched TensorFold 0.6.6 (vision, thinking, int8 cache, MTP drafts, 3 slots at a 131,072-token window). Running all of it together needed three fixes in November: the grammar extra for native JSON-object and JSON-schema output (23 November), reuse and then writing of the text before the first image so image turns hit the prefix cache (23 and 24 November), and a slot-copy fix (4 December) for an HTTP 500, "'NoneType' object has no attribute 'shape'", which a kept image-turn slot caused 97 times from 24 November to 4 December. The last fix passes its own tests (7 of 7, failing on the old image) but has not served traffic, because the brain moved to Qwen4 before it ran.
+
+## 6 December 2026 — Qwen4-35B-A3B on the Spark
+
+**Evidence class:** live launch checks (4 December), read-only memory and launch inspection (5 and 7 December).
+
+Qwen4-35B-A3B FP8 runs on vLLM's qwen4 image with MTP drafting 6 tokens, prefix caching, 6 slots and a 262,144-token window. nvidia-smi shows 57.3 GiB, but vLLM keeps Qwen4's n-gram embedding in CPU memory, so the whole container holds about 90.3 GiB; a planner that counted only nvidia-smi refused a restart on 5 December and now adds the container's cgroup memory. The first, eager launch passed text, thinking, tool calls, a picture and a video and wrote 28.1 tok/s; MTP 6 speed is not yet measured as a series. Its template takes low, high and xhigh and refuses medium. A profile with vLLM's recipe settings is built and has not run on GB10.
+
+## 6 December 2026 — thinking levels and whole-window replies
+
+**Evidence class:** chat templates read on the Spark, live engine checks, regression tests; deployed.
+
+Effort levels were chosen by model name, so three builds with the Qwen3.8 template under other names were never sent a level and always thought at xhigh. Levels now come from each checkpoint's own template; a level a model lacks runs as the next one up, max as its top, and none, minimal or instant turn thinking off. A flat 16,384-token default reply budget (and client caps of 128,000) could end a reasoning model's reply mid-JSON or mid-HTML; a request without a limit now gets its model's window less a prompt estimate, and a limit the client sends is never changed. Whether higher levels give better answers was not measured.
+
+## 6 December 2026 — the fast lane and where embeddings run
+
+**Evidence class:** owner report, request timelines and regression tests.
+
+An assistant's recall embedding and rerank calls, with a 450 ms budget, waited up to 22 s in the same per-key fair queue as three 45 to 55 s chats at the key's cap. Embeddings, rerank, score and decisions at priorities 1 to 4 now skip the fair queue and take no slot; background priority 5 still queues. A machine running a chat model no longer takes a new embedding model, and an embedding model never unloads a chat model, so embedders stay off the flagship's unified memory (two copies there held about 11.4 GB). A larger stall figure was reported but not found in the records and is not published.
+
+## 7 December 2026 — calibrated decisions: local Qwen4 against OpenAI
+
+**Evidence class:** live benchmark on author-labelled cases; two local runs five minutes apart; OpenAI rows from the day before.
+
+Lex Control's `POST /v1/decisions` asks the running model fixed-form questions (one of several choices, yes or no, a score) and returns each answer's probability from the model's own token log-probabilities, under an exact regex grammar at temperature 0. On 16 agent-routing cases (41 written assertions, 105 with false-positive guards) Qwen4-35B-A3B scored 41/41 on the balanced tier and 40/41 on instant; OpenAI's decisions API on gpt-6-luna scored 37/41 and refused parts of two security prompts, gpt-5.4 nano and mini 40/41. gpt-6-luna answered 16 questions in 347 ms p50; the loaded Spark took about 1.75 s for 3 questions and 5.3 to 6.5 s for 16. A 40-case suite in five domains was answered right on route and interrupt in both runs, but calibration moved between them (route Brier 0.0001, then 0.0107; one right answer fell to 0.59 confidence), so the published figure is a range. Repeats within a run were identical. The local grammar cannot refuse by construction, the cases were written by the endpoint's author, and the OpenAI rows were not re-run after the local temperature fix.
+
 ## Source hierarchy
 
 For runtime and checkpoint behavior, SparkBench links to the upstream release, official documentation or primary model card. For local observations, the public study entry is a sanitized evidence summary derived from the retained private receipt. Private receipts are not published because they can contain machine paths, request bodies, generated output, process details or access material.

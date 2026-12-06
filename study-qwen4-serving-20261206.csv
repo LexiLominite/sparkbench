@@ -1,0 +1,16 @@
+"First launch checks, 4 December"
+Check,Result
+Thinking off,Pass
+Thinking on,Pass
+"Tool call: plain, streamed, with thinking",Pass
+Picture,Pass
+Video (two colours),Pass
+Audio,Pass through a transcript only
+"Speed (eager, no MTP)",28.1 tok/s end to end
+
+Thinking levels sent straight to the engine
+Level,Result
+"xhigh, high, low",Accepted
+medium,"HTTP 400, unsupported value"
+off,HTTP 400 beside a launch default of thinking on
+enable_thinking false,Accepted

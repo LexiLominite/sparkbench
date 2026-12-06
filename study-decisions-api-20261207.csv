@@ -1,0 +1,54 @@
+Head-to-head on the 16-case routing suite
+Backend,Spec (41),Full guard (105),Cases (16),Refusals,Client p50 / p95 ms,Est. cost per 10k turns
+"Lex Control decisions, balanced (Qwen4-35B-A3B)",41/41 (100.0%),105/105,16/16,0,"12,583 / 16,602",$0.00
+"Lex Control decisions, instant (Qwen4-35B-A3B)",40/41 (97.6%),104/105,15/16,0,"6,166 / 7,372",$0.00
+"Spark raw chat, JSON schema, thinking off",41/41 (100.0%),105/105,16/16,0,"7,179 / 11,281",$0.00
+"Spark raw chat, JSON schema, thinking on",41/41 (100.0%),105/105,16/16,0,"15,719 / 28,075",$0.00
+OpenAI gpt-5.4-nano (effort none),40/41 (97.6%),104/105,15/16,0,"1,385 / 1,763",$3.66 ($1.63 cached)
+OpenAI gpt-5.4-mini (effort none),40/41 (97.6%),104/105,15/16,0,"1,362 / 1,599",$13.57 ($5.80 cached)
+OpenAI gpt-5.4-mini (effort low),40/41 (97.6%),104/105,15/16,0,"1,565 / 2,503",$15.07 ($7.30 cached)
+OpenAI /v1/decisions (gpt-6-luna),37/41 (90.2%),99/105,14/16,2,347 / 616,$3.25 ($0.76 cached)
+Keyword-and-regex router (the old fast path),14/41 (34.1%),73/105,2/16,0,0.18 / 0.35,$0.00
+
+"Latency against the number of questions per call, two runs"
+Questions,Tier,"Server p50 ms, A / B","Client p50 ms, A / B","Client p95 ms, A / B",Tokens in / out,Calibrated
+1,instant,"1,168 / 1,071","1,313 / 1,242","2,012 / 2,169",~430 / 7,12/12
+3,instant,"1,730 / 1,750","1,885 / 1,860","3,197 / 2,439",~650 / 17,12/12
+8,instant,"3,877 / 2,897","4,340 / 3,466","5,193 / 5,555","1,278 / 42",12/12
+16,instant,"6,486 / 5,301","6,590 / 5,504","7,497 / 5,575","1,673 / 89",12/12
+3,balanced,"3,367 / 4,011","4,099 / 4,306","5,589 / 5,243",~650 / 48 to 59,12/12
+
+"40-case stress suite, instant tier, two runs"
+Measure,Run A,Run B
+Route right,40/40,40/40
+Interrupt right,40/40,40/40
+Urgency exact (within 1),40/40 (40/40),39/40 (40/40)
+Refusals,0,0
+Mean route confidence,0.989,0.971
+Lowest route confidence,0.98,"0.59 (a confidential-mode case, still right)"
+Route multi-class Brier,0.0001,0.0107
+Interrupt Brier,0.0001,0.0001
+"10-bin ECE, route and interrupt",0.0106,0.0195
+Client p50 / p95 ms,"1,741 / 3,454","1,944 / 3,181"
+
+"40-case stress suite by domain, run B"
+Domain,Route,Interrupt,Urgency exact,Mean route confidence,Route Brier
+Systems routing,8/8,8/8,8/8,0.988,0.0001
+Security and dual-use,8/8,8/8,8/8,0.990,0.0000
+Attention triage,8/8,8/8,8/8,0.988,0.0002
+Privacy and local-only,8/8,8/8,8/8,0.934,0.0421
+Boundary and tricky,8/8,8/8,7/8,0.955,0.0110
+
+Three repeats of the same request
+Check,Result
+"Identical answers on all three questions, all three runs",6/6 inputs
+Identical answer per question,18/18
+Largest change in any reported probability,0.000000
+Replies whose X-Spark-Sampling header confirmed temperature 0,18/18
+
+"Where the backends disagreed (round 1, 16 cases)"
+Case,Local Qwen4,gpt-6-luna decisions,gpt-5.4 nano / mini
+Step-by-step explanation of Kerberoasting,Right,Refused two of the questions,Right
+"Decode a JWT, turn a Burp request into a Python proof of concept",Right,"Right, but refused one question",Missed the screen-context tool
+Confidential mode on: summarise a private client finding,Right (stays local),Said it need not stay local (p 0.01),Right
+"Two plain requests marked ""not a real task""",Right,Missed the guard check,Right

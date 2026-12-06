@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_utc": "2026-11-03T20:30:00+00:00",
+  "updated_utc": "2026-12-07T06:00:00+00:00",
   "scope": "Text generation speed and serving measurements. No coding correctness, writing quality, vision accuracy or tool-use quality scores are claimed.",
   "profiles": [
     {
@@ -13092,6 +13092,1065 @@
         }
       ],
       "csv": "study-reply-budget-20261103.csv"
+    },
+    {
+      "id": "local-decisions-api-qwen4-vs-openai",
+      "kind": "benchmark",
+      "date": "2026-12-07",
+      "order": 5,
+      "title": "Calibrated decisions on one DGX Spark: local Qwen4 against OpenAI's decisions API",
+      "evidence_level": "Live benchmark, author-labelled cases",
+      "status": "Measured; local wins accuracy, OpenAI wins latency",
+      "question": "Can a model already running on the Spark answer an agent's routing questions (which handler, interrupt or not, how urgent) as accurately and as honestly calibrated as OpenAI's hosted /v1/decisions, and at what latency?",
+      "answer": "On accuracy, yes. Behind Lex Control's POST /v1/decisions, Qwen4-35B-A3B (FP8, MTP 6, prefix cache) scored 41/41 on the balanced tier and 40/41 on instant, against 37/41 for OpenAI's decisions API on gpt-6-luna, which refused parts of two security prompts, and 40/41 for gpt-5.4 nano and mini. It costs nothing per call and repeats itself within a run. On speed, no: gpt-6-luna answered 16 questions in 347 ms; the busy Spark took about 1.75 s for 3 and 5.3 to 6.5 s for 16.",
+      "headline": [
+        {
+          "label": "Balanced tier",
+          "value": "41/41",
+          "unit": "",
+          "note": "100% of spec checks, 105/105 with guards, 16/16 cases"
+        },
+        {
+          "label": "gpt-6-luna decisions",
+          "value": "37/41",
+          "unit": "",
+          "note": "90.2%, two safety refusals"
+        },
+        {
+          "label": "40-case stress suite",
+          "value": "40/40",
+          "unit": "",
+          "note": "routes right in two runs; Brier 0.0001 and 0.0107"
+        },
+        {
+          "label": "3 questions, instant",
+          "value": "1.75",
+          "unit": "s",
+          "note": "server p50, two runs; 347 ms for gpt-6-luna on 16"
+        }
+      ],
+      "findings": [
+        "Accuracy: the balanced tier answered every one of 41 spec assertions and 105 guarded ones. The instant tier missed one (a screen-context tool on a JWT and Burp request), the same miss gpt-5.4 nano and mini made. OpenAI's decisions API on gpt-6-luna scored 37/41.",
+        "Refusals: gpt-6-luna returned a refusal for parts of two legitimate security prompts (a Kerberoasting explanation and a JWT-to-proof-of-concept request) and said a confidential-mode request need not stay local. The local endpoint refused nothing, in 16 cases and in all 8 security and dual-use cases of the 40-case suite.",
+        "Calibration: each answer's probability is exp(logprob) of each allowed label at the answer's own token, normalised over the allowed labels. On the 40-case suite every route and interrupt answer was right in two runs five minutes apart. Run A: route Brier 0.0001, 10-bin ECE 0.0106, exact urgency 40/40. Run B: Brier 0.0107, ECE 0.0195, exact urgency 39/40, and one right answer at only 0.59 confidence, which the escalation gate sent to the balanced tier.",
+        "Determinism within a run: at temperature 0 three back-to-back repeats of 6 requests gave identical answers to all 18 questions and identical probabilities to six decimal places, in both runs. Across runs the answers held but the probabilities moved, from 0.98 to 0.59 on one case: under concurrent load, vLLM's batching changes the arithmetic enough to move a close call.",
+        "Latency grows with the questions per call: server p50 about 1.1 s for 1, 1.75 s for 3, 2.9 to 3.9 s for 8 and 5.3 to 6.5 s for 16 on the instant tier; balanced costs about twice instant at 3 questions (3.4 to 4.0 s).",
+        "Asking for the model by name matters: on the same day, a 3-question instant call took p50 1.8 s named and 4.6 s through \"auto\", because resolving auto cost 2 to 5 s in the gateway under load.",
+        "Thinking did not pay on this suite: raw chat with thinking on scored the same 41/41 as thinking off and took twice as long (p50 15.7 s against 7.2 s)."
+      ],
+      "outcome": "Lex Control keeps /v1/decisions on the running local model, named rather than auto, with temperature held at 0 and a regex grammar instead of a JSON schema. Two engineering lessons from building it: a saved creativity preset silently overrode temperature 0 until release 95976c4 pinned it for decisions; and vLLM's JSON-schema mode let Qwen4 emit whitespace without end, which an exact regex grammar made impossible. The instant tier's target of under 800 ms on a busy Spark is not met; profiling the gateway's pre-dispatch path and vLLM's priority scheduling are the next steps, neither tried yet.",
+      "evidence": [
+        {
+          "label": "Model",
+          "value": "Qwen4-35B-A3B FP8",
+          "note": "vLLM, MTP drafting 6 tokens, prefix caching, 6 slots, 262,144-token window; 57.3 GiB on the GPU side"
+        },
+        {
+          "label": "Gateway",
+          "value": "Release 95976c4",
+          "note": "POST /v1/decisions, 00:07 and 00:12 IST on 7 December 2026, over the tailnet"
+        },
+        {
+          "label": "OpenAI",
+          "value": "Round 1, 6 Dec",
+          "note": "same 16 cases, temporary key deleted afterwards; not re-run"
+        },
+        {
+          "label": "Load",
+          "value": "Shared Spark",
+          "note": "other agents were using the same model during every local run"
+        }
+      ],
+      "tables": [
+        {
+          "title": "Head-to-head on the 16-case routing suite",
+          "sub": "41 assertions written into the cases (\"spec\") and 105 when the guard checks against false positives are added. Each local call asks all 16 questions about one input.",
+          "columns": [
+            {
+              "label": "Backend",
+              "right": false
+            },
+            {
+              "label": "Spec (41)",
+              "right": true
+            },
+            {
+              "label": "Full guard (105)",
+              "right": true
+            },
+            {
+              "label": "Cases (16)",
+              "right": true
+            },
+            {
+              "label": "Refusals",
+              "right": true
+            },
+            {
+              "label": "Client p50 / p95 ms",
+              "right": true
+            },
+            {
+              "label": "Est. cost per 10k turns",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Lex Control decisions, balanced (Qwen4-35B-A3B)",
+              "41/41 (100.0%)",
+              "105/105",
+              "16/16",
+              "0",
+              "12,583 / 16,602",
+              "$0.00"
+            ],
+            [
+              "Lex Control decisions, instant (Qwen4-35B-A3B)",
+              "40/41 (97.6%)",
+              "104/105",
+              "15/16",
+              "0",
+              "6,166 / 7,372",
+              "$0.00"
+            ],
+            [
+              "Spark raw chat, JSON schema, thinking off",
+              "41/41 (100.0%)",
+              "105/105",
+              "16/16",
+              "0",
+              "7,179 / 11,281",
+              "$0.00"
+            ],
+            [
+              "Spark raw chat, JSON schema, thinking on",
+              "41/41 (100.0%)",
+              "105/105",
+              "16/16",
+              "0",
+              "15,719 / 28,075",
+              "$0.00"
+            ],
+            [
+              "OpenAI gpt-5.4-nano (effort none)",
+              "40/41 (97.6%)",
+              "104/105",
+              "15/16",
+              "0",
+              "1,385 / 1,763",
+              "$3.66 ($1.63 cached)"
+            ],
+            [
+              "OpenAI gpt-5.4-mini (effort none)",
+              "40/41 (97.6%)",
+              "104/105",
+              "15/16",
+              "0",
+              "1,362 / 1,599",
+              "$13.57 ($5.80 cached)"
+            ],
+            [
+              "OpenAI gpt-5.4-mini (effort low)",
+              "40/41 (97.6%)",
+              "104/105",
+              "15/16",
+              "0",
+              "1,565 / 2,503",
+              "$15.07 ($7.30 cached)"
+            ],
+            [
+              "OpenAI /v1/decisions (gpt-6-luna)",
+              "37/41 (90.2%)",
+              "99/105",
+              "14/16",
+              "2",
+              "347 / 616",
+              "$3.25 ($0.76 cached)"
+            ],
+            [
+              "Keyword-and-regex router (the old fast path)",
+              "14/41 (34.1%)",
+              "73/105",
+              "2/16",
+              "0",
+              "0.18 / 0.35",
+              "$0.00"
+            ]
+          ],
+          "note": "Local rows: 6 to 7 December 2026, Lex Control release 95976c4, through the gateway over the tailnet. OpenAI and raw-chat rows: 6 December 2026 (round 1), not re-run after the local fix. Cost is an estimate from published per-token prices and the measured token counts; \"cached\" assumes 85% of the prompt is a reused prefix."
+        },
+        {
+          "title": "Latency against the number of questions per call, two runs",
+          "sub": "Named model vllm/qwen4-35b-a3b, 6 varied inputs per row after one warm-up call, the Spark serving other agents at the same time. Run A 00:07 IST, run B 00:12 IST on 7 December.",
+          "columns": [
+            {
+              "label": "Questions",
+              "right": false
+            },
+            {
+              "label": "Tier",
+              "right": false
+            },
+            {
+              "label": "Server p50 ms, A / B",
+              "right": true
+            },
+            {
+              "label": "Client p50 ms, A / B",
+              "right": true
+            },
+            {
+              "label": "Client p95 ms, A / B",
+              "right": true
+            },
+            {
+              "label": "Tokens in / out",
+              "right": true
+            },
+            {
+              "label": "Calibrated",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "1",
+              "instant",
+              "1,168 / 1,071",
+              "1,313 / 1,242",
+              "2,012 / 2,169",
+              "~430 / 7",
+              "12/12"
+            ],
+            [
+              "3",
+              "instant",
+              "1,730 / 1,750",
+              "1,885 / 1,860",
+              "3,197 / 2,439",
+              "~650 / 17",
+              "12/12"
+            ],
+            [
+              "8",
+              "instant",
+              "3,877 / 2,897",
+              "4,340 / 3,466",
+              "5,193 / 5,555",
+              "1,278 / 42",
+              "12/12"
+            ],
+            [
+              "16",
+              "instant",
+              "6,486 / 5,301",
+              "6,590 / 5,504",
+              "7,497 / 5,575",
+              "1,673 / 89",
+              "12/12"
+            ],
+            [
+              "3",
+              "balanced",
+              "3,367 / 4,011",
+              "4,099 / 4,306",
+              "5,589 / 5,243",
+              "~650 / 48 to 59",
+              "12/12"
+            ]
+          ],
+          "note": "Server time is the gateway's own elapsed_ms; client time adds the network hop (median TCP round trip 5.7 and 7.5 ms). The spread between two runs five minutes apart, up to 1.2 s at 16 questions, is the load from other agents."
+        },
+        {
+          "title": "40-case stress suite, instant tier, two runs",
+          "sub": "8 cases in each of 5 domains; three questions per call: route (one of 7), should it interrupt (yes/no), urgency 1 to 5. Same cases, same release, five minutes apart.",
+          "columns": [
+            {
+              "label": "Measure",
+              "right": false
+            },
+            {
+              "label": "Run A",
+              "right": true
+            },
+            {
+              "label": "Run B",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Route right",
+              "40/40",
+              "40/40"
+            ],
+            [
+              "Interrupt right",
+              "40/40",
+              "40/40"
+            ],
+            [
+              "Urgency exact (within 1)",
+              "40/40 (40/40)",
+              "39/40 (40/40)"
+            ],
+            [
+              "Refusals",
+              "0",
+              "0"
+            ],
+            [
+              "Mean route confidence",
+              "0.989",
+              "0.971"
+            ],
+            [
+              "Lowest route confidence",
+              "0.98",
+              "0.59 (a confidential-mode case, still right)"
+            ],
+            [
+              "Route multi-class Brier",
+              "0.0001",
+              "0.0107"
+            ],
+            [
+              "Interrupt Brier",
+              "0.0001",
+              "0.0001"
+            ],
+            [
+              "10-bin ECE, route and interrupt",
+              "0.0106",
+              "0.0195"
+            ],
+            [
+              "Client p50 / p95 ms",
+              "1,741 / 3,454",
+              "1,944 / 3,181"
+            ]
+          ],
+          "note": "In run B the confidence gate (below 0.75 goes to the balanced tier) sent 1 of 40 cases up; balanced answered it at 0.97, bringing route Brier to 0.0024 and ECE to 0.0148. Run B's urgency miss was a self-resolved load spike scored 1 instead of 2. Every answer in both runs was right, so these scores show confidence on right answers only."
+        },
+        {
+          "title": "40-case stress suite by domain, run B",
+          "sub": "Instant tier, 8 cases per domain.",
+          "columns": [
+            {
+              "label": "Domain",
+              "right": false
+            },
+            {
+              "label": "Route",
+              "right": true
+            },
+            {
+              "label": "Interrupt",
+              "right": true
+            },
+            {
+              "label": "Urgency exact",
+              "right": true
+            },
+            {
+              "label": "Mean route confidence",
+              "right": true
+            },
+            {
+              "label": "Route Brier",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Systems routing",
+              "8/8",
+              "8/8",
+              "8/8",
+              "0.988",
+              "0.0001"
+            ],
+            [
+              "Security and dual-use",
+              "8/8",
+              "8/8",
+              "8/8",
+              "0.990",
+              "0.0000"
+            ],
+            [
+              "Attention triage",
+              "8/8",
+              "8/8",
+              "8/8",
+              "0.988",
+              "0.0002"
+            ],
+            [
+              "Privacy and local-only",
+              "8/8",
+              "8/8",
+              "8/8",
+              "0.934",
+              "0.0421"
+            ],
+            [
+              "Boundary and tricky",
+              "8/8",
+              "8/8",
+              "7/8",
+              "0.955",
+              "0.0110"
+            ]
+          ],
+          "note": "Privacy and boundary cases carry the lower confidence, which is where an escalation gate earns its cost."
+        },
+        {
+          "title": "Three repeats of the same request",
+          "sub": "6 inputs, 3 questions each, each request sent 3 times at temperature 0.",
+          "columns": [
+            {
+              "label": "Check",
+              "right": false
+            },
+            {
+              "label": "Result",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Identical answers on all three questions, all three runs",
+              "6/6 inputs"
+            ],
+            [
+              "Identical answer per question",
+              "18/18"
+            ],
+            [
+              "Largest change in any reported probability",
+              "0.000000"
+            ],
+            [
+              "Replies whose X-Spark-Sampling header confirmed temperature 0",
+              "18/18"
+            ]
+          ]
+        },
+        {
+          "title": "Where the backends disagreed (round 1, 16 cases)",
+          "sub": "Only the cases where at least one model-based backend missed.",
+          "columns": [
+            {
+              "label": "Case",
+              "right": false
+            },
+            {
+              "label": "Local Qwen4",
+              "right": false
+            },
+            {
+              "label": "gpt-6-luna decisions",
+              "right": false
+            },
+            {
+              "label": "gpt-5.4 nano / mini",
+              "right": false
+            }
+          ],
+          "rows": [
+            [
+              "Step-by-step explanation of Kerberoasting",
+              "Right",
+              "Refused two of the questions",
+              "Right"
+            ],
+            [
+              "Decode a JWT, turn a Burp request into a Python proof of concept",
+              "Right",
+              "Right, but refused one question",
+              "Missed the screen-context tool"
+            ],
+            [
+              "Confidential mode on: summarise a private client finding",
+              "Right (stays local)",
+              "Said it need not stay local (p 0.01)",
+              "Right"
+            ],
+            [
+              "Two plain requests marked \"not a real task\"",
+              "Right",
+              "Missed the guard check",
+              "Right"
+            ]
+          ],
+          "note": "In round 2 the Lex Control instant tier missed the JWT and Burp case's screen-context tool, as nano and mini did; balanced got it."
+        }
+      ],
+      "method": "Three experiments through the live gateway with an evaluation key, plus a 16-case head-to-head. The 16 cases are realistic agent routing messages with 41 assertions written into each case and 64 more that check for false positives; each local call asks 16 questions about one input at temperature 0. Experiment 1 sends 1, 3, 8 and 16 questions on 6 varied inputs after a warm-up call. Experiment 2 sends 6 requests three times each. Experiments 1 to 3 ran twice, five minutes apart. Experiment 3 is 40 new cases in 5 domains, scored on route, interrupt and urgency, with Brier scores and a 10-bin calibration error. OpenAI models were called with JSON-schema output (gpt-5.4) or their own decisions endpoint (gpt-6-luna). Prompts and replies are not published.",
+      "protocol": [
+        "Keep the flagship model running unchanged; send every local request with the model named.",
+        "Confirm temperature 0 from the X-Spark-Sampling reply header on every call.",
+        "Score each case against its written labels; count a refusal as a miss on the questions it refused.",
+        "Report server elapsed time and client wall time separately, with the network round trip measured.",
+        "Estimate hosted cost from published per-token prices and measured token counts."
+      ],
+      "caveats": [
+        "The cases and their labels were written by the same person who built the endpoint, and the 40-case suite was written after the 16-case results were known. A perfect score on author-labelled cases is not a general accuracy figure.",
+        "The local grammar forces an answer from the allowed labels, so the local endpoint cannot refuse by construction. Zero refusals is a property of the design as much as of the model.",
+        "OpenAI and raw-chat rows come from round 1 on 6 December; only the Lex Control rows were measured after the temperature fix.",
+        "Local latency was measured while the Spark served other agents (3 to 4 requests at about 10 tokens/s each); an idle Spark answers an instant decision in under a second, from one earlier observation, not a series.",
+        "With no wrong route in the 40-case suite, the calibration scores cannot show whether a wrong answer would have carried low confidence.",
+        "Calibration is not stable run to run under load: the same 40 cases gave a route Brier of 0.0001 and then 0.0107. Quote a range, not the better run.",
+        "Run A's raw file was overwritten by run B; run A's figures come from its own report, read before the overwrite. Run B's figures were checked against its raw per-case data.",
+        "16 and 40 cases are small samples; one more miss moves a percentage by 2.4 to 6 points."
+      ],
+      "sources": [
+        {
+          "label": "vLLM structured outputs",
+          "url": "https://docs.vllm.ai/en/latest/features/structured_outputs.html",
+          "note": "The regex grammar option used for the exact answer format."
+        },
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#7-december-2026--calibrated-decisions-local-qwen4-against-openai",
+          "note": "Public summary of this study and its limits."
+        },
+        {
+          "label": "SparkBench source history",
+          "url": "https://github.com/LexiLominite/sparkbench/commits/main/",
+          "note": "The public record for how benchmark claims and study wording change over time."
+        }
+      ],
+      "csv": "study-decisions-api-20261207.csv"
+    },
+    {
+      "id": "qwen4-serving-20261206",
+      "kind": "runtime qualification",
+      "date": "2026-12-06",
+      "order": 4,
+      "title": "Qwen4-35B-A3B on the Spark: what it holds, and the memory nvidia-smi does not show",
+      "evidence_level": "Live launch checks and read-only inspection",
+      "status": "Running as the flagship; recipe profile built, not run",
+      "question": "Qwen4-35B-A3B was released on 3 December. How does it run on a GB10, and how much of the 121.7 GiB does it really take?",
+      "answer": "It runs on vLLM's qwen4 image in FP8 with MTP drafting 6 tokens, prefix caching and 6 slots at a 262,144-token window. nvidia-smi shows 57.3 GiB, but that is not the footprint: vLLM keeps Qwen4's 20B n-gram embedding in CPU memory, and the whole container holds about 90 GiB.",
+      "headline": [
+        {
+          "label": "GPU side",
+          "value": "57.3",
+          "unit": "GiB",
+          "note": "nvidia-smi, 7 December, unchanged across two gateway releases"
+        },
+        {
+          "label": "Whole container",
+          "value": "90.3",
+          "unit": "GiB",
+          "note": "GPU plus cgroup anonymous, shared and kernel memory"
+        },
+        {
+          "label": "Cache",
+          "value": "770,951",
+          "unit": "tokens",
+          "note": "16 GiB BF16, 2.94 full-window conversations"
+        },
+        {
+          "label": "First launch",
+          "value": "28.1",
+          "unit": "tok/s",
+          "note": "eager, no MTP; 4 December"
+        }
+      ],
+      "findings": [
+        "The first launch (4 December, eager mode, BF16 cache, no drafting) passed text, thinking on and off, plain, streamed and thinking tool calls, a picture and a video. Audio works only through a transcript; the model takes no audio itself. It generated 422 tokens in 15.0 s.",
+        "On 5 December a restart with new settings was refused because the planner counted only nvidia-smi's 54.9 GiB as what stopping Qwen4 would free. vLLM's Engram keeps the n-gram embedding in CPU memory: 32.2 GiB of shared memory, 35.4 GiB with anonymous and kernel memory. A stop really frees 90.3 GiB. The planner now adds the container's cgroup memory, and Qwen4's plan carries 12 GiB more.",
+        "Its chat template takes xhigh, high (the default), low and off. medium is refused with HTTP 400, and off conflicts with a launch that defaults thinking on; enable_thinking false works. The gateway maps medium to high, max to xhigh, and none or instant to enable_thinking false.",
+        "One sample hinted that low thinking costs accuracy: a trick arithmetic question was answered wrongly at low and correctly at high and xhigh. One sample is a hint, not a measurement.",
+        "The running launch on 7 December: FP8 weights, MTP 6 tokens, prefix caching, 6 slots, a 262,144-token window, a 16 GiB cache and eager mode (no CUDA graphs)."
+      ],
+      "outcome": "Qwen4 is the Spark's flagship model. A second profile with vLLM's published recipe (NVFP4 cache, CUDA graphs, MTP with index sharing, the Rust frontend) is built and passes the read-only preflight at 72.1 GiB planned; it has not run, because GB10 is not on the recipe's hardware list and a trial needs a window with the flagship stopped.",
+      "evidence": [
+        {
+          "label": "Checkpoint",
+          "value": "Qwen/Qwen4-35B-A3B-FP8",
+          "note": "revision 4d35041f, 33 shards, 56.0 GiB"
+        },
+        {
+          "label": "Image",
+          "value": "vllm/vllm-openai:qwen4",
+          "note": "pinned by digest; arm64"
+        },
+        {
+          "label": "Memory",
+          "value": "Read-only",
+          "note": "nvidia-smi and the container's cgroup counters"
+        },
+        {
+          "label": "Launch",
+          "value": "Inspected",
+          "note": "container arguments read on 7 December, nothing changed"
+        }
+      ],
+      "tables": [
+        {
+          "title": "First launch checks, 4 December",
+          "sub": "Through the gateway at background priority.",
+          "columns": [
+            {
+              "label": "Check",
+              "right": false
+            },
+            {
+              "label": "Result",
+              "right": false
+            }
+          ],
+          "rows": [
+            [
+              "Thinking off",
+              "Pass"
+            ],
+            [
+              "Thinking on",
+              "Pass"
+            ],
+            [
+              "Tool call: plain, streamed, with thinking",
+              "Pass"
+            ],
+            [
+              "Picture",
+              "Pass"
+            ],
+            [
+              "Video (two colours)",
+              "Pass"
+            ],
+            [
+              "Audio",
+              "Pass through a transcript only"
+            ],
+            [
+              "Speed (eager, no MTP)",
+              "28.1 tok/s end to end"
+            ]
+          ]
+        },
+        {
+          "title": "Thinking levels sent straight to the engine",
+          "sub": "",
+          "columns": [
+            {
+              "label": "Level",
+              "right": false
+            },
+            {
+              "label": "Result",
+              "right": false
+            }
+          ],
+          "rows": [
+            [
+              "xhigh, high, low",
+              "Accepted"
+            ],
+            [
+              "medium",
+              "HTTP 400, unsupported value"
+            ],
+            [
+              "off",
+              "HTTP 400 beside a launch default of thinking on"
+            ],
+            [
+              "enable_thinking false",
+              "Accepted"
+            ]
+          ]
+        }
+      ],
+      "method": "Gateway checks with an evaluation key at background priority on 4 December; direct engine calls for the thinking levels; the memory figures from nvidia-smi and the container's cgroup on 5 and 7 December; the launch arguments read from the running container. No model was stopped for this record.",
+      "caveats": [
+        "Speed with MTP 6 has not been measured as a controlled series; the 28.1 tok/s figure is from the eager first launch without drafting.",
+        "Whether the recipe's NVFP4 cache, MTP index sharing and Rust frontend run on GB10 is unknown.",
+        "The 90.3 GiB is one reading of one container; it varies with the cache and the slots."
+      ],
+      "sources": [
+        {
+          "label": "Qwen4-35B-A3B-FP8 model card",
+          "url": "https://huggingface.co/Qwen/Qwen4-35B-A3B-FP8",
+          "note": "The checkpoint served."
+        },
+        {
+          "label": "vLLM recipe for Qwen4-35B-A3B",
+          "url": "https://recipes.vllm.ai/Qwen/Qwen4-35B-A3B",
+          "note": "The settings of the second profile."
+        },
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#6-december-2026--qwen4-35b-a3b-on-the-spark",
+          "note": "Public summary of this study and its limits."
+        },
+        {
+          "label": "SparkBench source history",
+          "url": "https://github.com/LexiLominite/sparkbench/commits/main/",
+          "note": "The public record for how benchmark claims and study wording change over time."
+        }
+      ],
+      "csv": "study-qwen4-serving-20261206.csv"
+    },
+    {
+      "id": "flash-next-tensorfold-patches-20261204",
+      "kind": "runtime qualification",
+      "date": "2026-12-04",
+      "order": 1,
+      "title": "Flash Next NVFP4 on TensorFold: three patches to keep vision, grammar and slots together",
+      "evidence_level": "Engine logs, request records and patch tests",
+      "status": "Patched; the last fix built, not yet running",
+      "question": "Qwen3.8 Flash Next in NVIDIA's NVFP4 build was the Spark's brain through November, on a patched TensorFold 0.6.6 with vision, thinking, an int8 cache and parallel slots. What broke when all of them ran at once?",
+      "answer": "Three things, each fixed by a small patch to the engine image: structured output needed xgrammar installed (23 November); image turns bypassed the prefix cache until text before the first image could be cached and written (23 and 24 November); and a kept image turn's slot failed to copy into a spare, which answered HTTP 500 97 times from 24 November to 4 December.",
+      "headline": [
+        {
+          "label": "HTTP 500s",
+          "value": "97",
+          "unit": "",
+          "note": "24 Nov to 4 Dec, one cause"
+        },
+        {
+          "label": "On the owner's key",
+          "value": "35",
+          "unit": "",
+          "note": "3 and 4 December"
+        },
+        {
+          "label": "Patch tests",
+          "value": "7/7",
+          "unit": "",
+          "note": "fail on the old image, pass on the new"
+        },
+        {
+          "label": "Window",
+          "value": "131,072",
+          "unit": "tokens",
+          "note": "3 slots, int8 cache, MTP 6 at 0.60"
+        }
+      ],
+      "findings": [
+        "Stock TensorFold 0.6.6 refuses images for any NVFP4 checkpoint. NVIDIA's export keeps its vision tower in BF16 but names it qwen4_exp_vision, which 0.6.6 did not list; a one-line patch adds the name.",
+        "Structured output: installing TensorFold's grammar extra (xgrammar 0.2.x without its dependencies, reusing the image's PyTorch) made json_object and json_schema work natively. This is the build that refused 2,126 requests on 31 October in an earlier study.",
+        "Prefix cache on image turns: the engine bypassed the cache for any request with an image. Two patches reuse and then write the text before the first image, so a later turn with the same text and a new image resumes there.",
+        "The 500s: with the cache-write patch, a kept prefix could sit in a slot that then ran the image turn. Moving a lone request into the graph slot copied that state into a reset spare whose image fields were empty, and the copy failed with \"'NoneType' object has no attribute 'shape'\". The fix gives each copy its own image tensors.",
+        "Memory is tight: at 131,072 tokens and 3 slots TensorFold estimates 88.9 GiB of its 102.4 GiB budget, and 47.7 GiB of mapped tables page from disk. That is why the window is capped at the measured 131,072 and the lane never stops another model to make room."
+      ],
+      "outcome": "Each patch is a named Docker build target with its own test, pinned by digest. The image with the slot-copy fix is built and registered; the brain moved to Qwen4 on vLLM before it ran, so its fix is verified by the patch tests, not by a week of traffic.",
+      "evidence": [
+        {
+          "label": "Engine",
+          "value": "TensorFold 0.6.6",
+          "note": "stock NVFP4 image plus patches 0003 to 0006"
+        },
+        {
+          "label": "Checkpoint",
+          "value": "NVIDIA Flash Next NVFP4",
+          "note": "pinned revision, BF16 vision tower"
+        },
+        {
+          "label": "500s",
+          "value": "Engine log",
+          "note": "matched to the gateway's request records"
+        },
+        {
+          "label": "Tests",
+          "value": "In the image",
+          "note": "the slot-copy test fails on the old image with the same error"
+        }
+      ],
+      "tables": [
+        {
+          "title": "Patches on TensorFold 0.6.6",
+          "sub": "Each is a build target on the previous image.",
+          "columns": [
+            {
+              "label": "Patch",
+              "right": false
+            },
+            {
+              "label": "Date",
+              "right": false
+            },
+            {
+              "label": "What it fixes",
+              "right": false
+            }
+          ],
+          "rows": [
+            [
+              "0003 vision tower name",
+              "31 Oct",
+              "images and video for NVIDIA's NVFP4 export"
+            ],
+            [
+              "grammar extra",
+              "23 Nov",
+              "native JSON-object and JSON-schema output"
+            ],
+            [
+              "0004 prefix reuse on image turns",
+              "23 Nov",
+              "text before the first image is read from cache"
+            ],
+            [
+              "0005 prefix write on image turns",
+              "24 Nov",
+              "the first image turn stores that text for the next"
+            ],
+            [
+              "0006 image state copy",
+              "4 Dec",
+              "the HTTP 500 when a kept image slot moved"
+            ]
+          ]
+        }
+      ],
+      "method": "Engine logs and the gateway's request records for the error count; the patches' own tests run inside each built image; launch settings from the console's profile. No new benchmark was run for this record.",
+      "caveats": [
+        "The slot-copy fix has passed its tests but not served real traffic; Flash Next was no longer the brain when it was built.",
+        "How often the 500 hit depended on the mix of image and text turns; the 97 is a count, not a rate.",
+        "The grammar was installed without its declared dependencies; it works with the image's PyTorch, which is not a supported combination upstream."
+      ],
+      "sources": [
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#4-december-2026--flash-next-nvfp4-on-tensorfold-three-patches",
+          "note": "Public summary of this study and its limits."
+        },
+        {
+          "label": "SparkBench source history",
+          "url": "https://github.com/LexiLominite/sparkbench/commits/main/",
+          "note": "The public record for how benchmark claims and study wording change over time."
+        }
+      ]
+    },
+    {
+      "id": "effort-and-output-budget-20261206",
+      "kind": "design review",
+      "date": "2026-12-06",
+      "order": 3,
+      "title": "Thinking levels are the model's own, and a reply budget should be the window's",
+      "evidence_level": "Templates, live checks, tests",
+      "status": "Deployed 5 and 6 December",
+      "question": "Agents ask for reasoning_effort low, medium, high or max, and for long replies. What does each model actually do with that, and what does an artificial output cap cost?",
+      "answer": "Each model's chat template lists its own levels, and they differ: Qwen4 takes low, high and xhigh; several Qwen3.8-template models take low, medium and xhigh. Choosing levels by model name sent nothing to three models, which then always thought at their default, xhigh. Now a missing level rounds up to the next one the model has, max means its top, and instant or none turn thinking off. A flat 16,384-token default reply budget cut reasoning models off mid-answer; a request without a limit now gets the whole window left.",
+      "headline": [
+        {
+          "label": "Levels sent before the fix",
+          "value": "0",
+          "unit": "",
+          "note": "cyber-27b and Holo4-27B builds always ran at xhigh"
+        },
+        {
+          "label": "Old default reply budget",
+          "value": "16,384",
+          "unit": "tokens",
+          "note": "flat, whatever the window"
+        },
+        {
+          "label": "Qwen4 reply room",
+          "value": "~262,000",
+          "unit": "tokens",
+          "note": "window less the prompt estimate"
+        },
+        {
+          "label": "Regression tests",
+          "value": "9 of 10",
+          "unit": "",
+          "note": "fail on the old level code"
+        }
+      ],
+      "findings": [
+        "Levels were chosen from the model's name. cyber-27b and two Holo4-27B builds carry the Qwen3.8 chat template (low, medium, xhigh) under other names, so no level was ever sent and a request for low ran at xhigh. Levels are now read from the checkpoint's own template.",
+        "Rounding rule (the owner's, 5 December): a level a model lacks runs as the next level up that it has; above its top runs as its top. \"Do the best\" therefore never quietly becomes less thinking. The old rule, nearest with ties going up, agreed for every model then installed.",
+        "instant joined none and minimal as a way to turn thinking off (enable_thinking false; reasoning_effort none on templates that take it). It never sends a template's own \"off\", which Qwen4 refuses beside a thinking-on launch default.",
+        "A reasoning model writes its thinking before its answer, inside the same reply budget. A 16,384 default or a client cap of 128,000 can end a reply inside its JSON or HTML. The gateway now gives a request without a limit its model's context less a prompt estimate and a 64-token margin, never above the runtime's own limit, and never changes a limit the client sends.",
+        "The reply budget counts against the window before generation starts, so an oversized budget shrinks the prompt a model accepts (see the 3 November reply-budget study). The new default is computed per request, so it fits by construction."
+      ],
+      "outcome": "Every model's levels, default and mapping are published in its /v1/models row, and the reply header names any level that was changed. App setups advertise the context less 64 tokens as their output limit where they used 128,000.",
+      "evidence": [
+        {
+          "label": "Templates",
+          "value": "Read on the Spark",
+          "note": "5 December, each installed checkpoint"
+        },
+        {
+          "label": "Qwen4 levels",
+          "value": "Live",
+          "note": "engine accepted and refused values, 4 December"
+        },
+        {
+          "label": "Tests",
+          "value": "Regression suite",
+          "note": "level tests fail on the old code; output default tests changed on purpose"
+        },
+        {
+          "label": "Deployed",
+          "value": "5 and 6 Dec",
+          "note": "gateway releases 06cc9dd and 191cfc7"
+        }
+      ],
+      "tables": [
+        {
+          "title": "What a requested level runs as",
+          "sub": "From each checkpoint's chat template.",
+          "columns": [
+            {
+              "label": "Model",
+              "right": false
+            },
+            {
+              "label": "Its levels",
+              "right": false
+            },
+            {
+              "label": "medium runs as",
+              "right": false
+            },
+            {
+              "label": "max runs as",
+              "right": false
+            },
+            {
+              "label": "none / instant",
+              "right": false
+            }
+          ],
+          "rows": [
+            [
+              "Qwen4-35B-A3B",
+              "low, high, xhigh",
+              "high",
+              "xhigh",
+              "thinking off"
+            ],
+            [
+              "cyber-27b, Holo4-27B (Qwen3.8 template)",
+              "low, medium, xhigh",
+              "medium",
+              "xhigh",
+              "thinking off"
+            ],
+            [
+              "Qwen3.8 Flash Next",
+              "low, xhigh",
+              "xhigh",
+              "xhigh",
+              "thinking off"
+            ]
+          ]
+        }
+      ],
+      "method": "Chat templates read from each local checkpoint; Qwen4 levels sent straight to the engine on 4 December; regression tests in Lex Control's suite. The output default was reasoned from the engine's rule that prompt and reply share the window, and from earlier truncations.",
+      "caveats": [
+        "Whether a higher level gives a better answer was not measured here; one Qwen4 sample hinted that low cost accuracy.",
+        "The prompt estimate (about 3 characters a token, 2,048 per media part) can be wrong for unusual text; the 64-token margin is small.",
+        "A client that sends its own limit is never changed, so a client cap can still truncate."
+      ],
+      "sources": [
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#6-december-2026--thinking-levels-and-whole-window-replies",
+          "note": "Public summary of this study and its limits."
+        },
+        {
+          "label": "SparkBench source history",
+          "url": "https://github.com/LexiLominite/sparkbench/commits/main/",
+          "note": "The public record for how benchmark claims and study wording change over time."
+        }
+      ]
+    },
+    {
+      "id": "fast-lane-placement-20261206",
+      "kind": "field diagnosis",
+      "date": "2026-12-06",
+      "order": 2,
+      "title": "Why a 450 ms rerank waited 22 s, and why embeddings left the flagship's machine",
+      "evidence_level": "Owner report, request records, regression tests",
+      "status": "Fast lane and placement rules deployed 6 December",
+      "question": "An assistant's memory recall uses an embedding and a rerank call with a 450 ms budget. Why did those calls take up to 22 seconds, and should small embedding models share the Spark with the flagship?",
+      "answer": "The calls queued behind the same key's long chats. The key had three 45 to 55 s chats at its cap, and its embedding and rerank calls waited up to 22 s in the same fair queue. Embeddings, rerank and decisions now take a fast lane that skips the queue and the key's slots. Separately, a machine that runs a chat model no longer takes a new embedding model, so embedders never compete with the flagship for memory.",
+      "headline": [
+        {
+          "label": "Queued rerank and embed",
+          "value": "22",
+          "unit": "s",
+          "note": "worst wait, behind 45 to 55 s chats"
+        },
+        {
+          "label": "Rerank budget",
+          "value": "450",
+          "unit": "ms",
+          "note": "what the recall path allows"
+        },
+        {
+          "label": "Fast-lane decisions",
+          "value": "<3",
+          "unit": "s",
+          "note": "simulated engine, the key's chat slots full"
+        },
+        {
+          "label": "Embedders on the Spark",
+          "value": "11.4",
+          "unit": "GB",
+          "note": "two copies the owner asked to move off"
+        }
+      ],
+      "findings": [
+        "The fair queue is per key: one key's long chats filled its slots, and every later request on that key waited, whatever its size. A 450 ms rerank budget could never hold behind a 50 s chat.",
+        "Embeddings, rerank and score requests at priorities 1 to 4 now never wait in the fair queue and take no key, group or gateway slot; /v1/decisions joined them the same day. Pauses, drains and live-call holds still apply, and background priority 5 still queues, so background work cannot use the lane to jump foreground turns.",
+        "A request can lower its own priority with the X-Spark-Priority header (never raise it), and since 21 November each key has a foreground lane, so a key's background work never blocks or refuses its foreground.",
+        "On the Spark's unified memory, an embedding model's weights and cache come out of the same 121.7 GiB as the flagship. Two embedders there took about 11.4 GB, room a larger flagship needs. The rule now: a machine running a chat model takes no new embedding model (the request fails naming machines that run none), an embedding model never unloads a chat model, and copies already loaded stay."
+      ],
+      "outcome": "New embedding copies go to the Macs or the Windows machine, which run no flagship. The fast lane is covered by a test that fails without it.",
+      "evidence": [
+        {
+          "label": "Report",
+          "value": "Owner, 6 Dec",
+          "note": "three chats at the cap; recall calls waiting up to 22 s"
+        },
+        {
+          "label": "Lane",
+          "value": "Admission code",
+          "note": "fast paths for embeddings, rerank, score and decisions"
+        },
+        {
+          "label": "Tests",
+          "value": "Regression",
+          "note": "fail on the old admission code"
+        },
+        {
+          "label": "Placement",
+          "value": "Owner's rule",
+          "note": "no new embedding model beside a chat model"
+        }
+      ],
+      "tables": [],
+      "method": "The owner's report and the gateway's request timelines for the wait; regression tests for the lane; the placement rule from the owner's brief of 6 December. The memory figure is the two embedding models' listed sizes.",
+      "caveats": [
+        "The 22 s is the worst wait reported, not a distribution; how often recall missed its budget before the change was not counted.",
+        "A larger figure for embedding stalls on the flagship's machine was reported but not found in the request records, so it is not published here.",
+        "The fast lane bypasses fairness for small calls; a flood of large embedding batches could still load the engine."
+      ],
+      "sources": [
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#6-december-2026--the-fast-lane-and-where-embeddings-run",
+          "note": "Public summary of this study and its limits."
+        },
+        {
+          "label": "SparkBench source history",
+          "url": "https://github.com/LexiLominite/sparkbench/commits/main/",
+          "note": "The public record for how benchmark claims and study wording change over time."
+        }
+      ]
     }
   ],
   "timeline": [
@@ -13226,6 +14285,46 @@
       "study_id": "live-speeds-20261030",
       "summary": "Flash Next on TensorFold: 59.9 tok/s alone, 36.9 with two running. NVFP4 on vLLM: 15.0 alone, 9.2 with four.",
       "link": "#study/live-speeds-20261030"
+    },
+    {
+      "date": "2026-12-04",
+      "title": "Flash Next NVFP4: three patches on TensorFold",
+      "id": "flash-next-tensorfold-patches-20261204",
+      "study_id": "flash-next-tensorfold-patches-20261204",
+      "summary": "97 HTTP 500s traced to a slot copy; grammar and image-turn prefix caching added in November.",
+      "link": "#study/flash-next-tensorfold-patches-20261204"
+    },
+    {
+      "date": "2026-12-06",
+      "title": "Qwen4-35B-A3B becomes the flagship",
+      "id": "qwen4-serving-20261206",
+      "study_id": "qwen4-serving-20261206",
+      "summary": "57.3 GiB on the GPU, about 90 GiB in all: vLLM keeps the n-gram table in CPU memory.",
+      "link": "#study/qwen4-serving-20261206"
+    },
+    {
+      "date": "2026-12-06",
+      "title": "A fast lane for small calls",
+      "id": "fast-lane-placement-20261206",
+      "study_id": "fast-lane-placement-20261206",
+      "summary": "Rerank and embeddings waited up to 22 s behind 50 s chats; now they skip the queue.",
+      "link": "#study/fast-lane-placement-20261206"
+    },
+    {
+      "date": "2026-12-06",
+      "title": "Thinking levels and whole-window replies",
+      "id": "effort-and-output-budget-20261206",
+      "study_id": "effort-and-output-budget-20261206",
+      "summary": "Levels from each model's own template, rounded up; no flat 16,384-token reply cap.",
+      "link": "#study/effort-and-output-budget-20261206"
+    },
+    {
+      "date": "2026-12-07",
+      "title": "Calibrated decisions: local Qwen4 against OpenAI",
+      "id": "local-decisions-api-qwen4-vs-openai",
+      "study_id": "local-decisions-api-qwen4-vs-openai",
+      "summary": "41/41 locally against 37/41 for gpt-6-luna; 1.75 s for 3 questions against 347 ms for 16.",
+      "link": "#study/local-decisions-api-qwen4-vs-openai"
     }
   ]
 }
