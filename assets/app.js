@@ -5,6 +5,13 @@
 const $ = (s, root = document) => root.querySelector(s);
 const $$ = (s, root = document) => [...root.querySelectorAll(s)];
 const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+function rich(value) {
+  return esc(value).replace(/\*\*([^\n]+?)\*\*|`([^`\n]+)`|==([^\n]+?)==/g, (_, bold, code, mark) => {
+    if (bold !== undefined) return `<strong>${bold}</strong>`;
+    if (code !== undefined) return `<code class="inline-code">${code}</code>`;
+    return `<mark class="metric-pill">${mark}</mark>`;
+  });
+}
 const isNum = v => typeof v === 'number' && Number.isFinite(v);
 const fmt = (v, d = 1) => isNum(v) ? v.toLocaleString('en', {minimumFractionDigits: d, maximumFractionDigits: d}) : '—';
 const fmtInt = v => isNum(v) ? Math.round(v).toLocaleString('en') : '—';
@@ -44,7 +51,7 @@ const RACE_DEFAULTS = [
 const GB10_BANDWIDTH = 273e9; // bytes per second, NVIDIA's published DGX Spark memory bandwidth
 
 const defaultState = () => ({
-  workload: 'writing', query: '', engine: 'all', format: 'all', quant: '', sort: 'speed', group: true, view: 'all',
+  workload: 'writing', query: '', engine: 'all', format: 'all', quant: '', sort: 'latest', group: true, view: 'all',
   scope: 'all', metric: 'decode_tps', showLatency: true, minParams: '', maxParams: '', maxActive: '', maxDisk: '',
   includeUnmeasured: true, includeUnknown: true, remember: true, theme: 'dark', axis: 'disk', race: 'coding',
 });
@@ -107,7 +114,7 @@ function persistPreferences() {
   const secure = location.protocol === 'https:' ? '; Secure' : '';
   // Opting out keeps only the opt-out itself, so the choice survives a reload.
   if (!state.remember) { document.cookie = COOKIE + '=' + encodeURIComponent(JSON.stringify({v: 1, state: {remember: false}})) + '; Max-Age=15552000; Path=/; SameSite=Lax' + secure; return; }
-  const saved = {v: 1, state: {...state}, selected: [...selected].slice(0, 8)};
+  const saved = {v: 1, sortVersion: 1, state: {...state}, selected: [...selected].slice(0, 8)};
   let encoded = encodeURIComponent(JSON.stringify(saved));
   while (encoded.length > 3600 && (saved.state.query.length || saved.state.quant.length)) {
     const k = saved.state.query.length >= saved.state.quant.length ? 'query' : 'quant';
@@ -134,10 +141,12 @@ function restorePreferences() {
     }
     const allowed = {
       workload: WORKLOADS, view: ['all', 'single'], scope: ['all', 'selected'], metric: metricKeys,
-      sort: ['speed', 'ttft', 'memory', 'name', 'params', 'active', 'disk'], theme: ['dark', 'light'], axis: ['disk', 'params'], race: WORKLOADS,
+      sort: ['latest', 'speed', 'smallest', 'ttft', 'memory', 'name', 'params', 'active', 'disk'], theme: ['dark', 'light'], axis: ['disk', 'params'], race: WORKLOADS,
       engine: ['all', ...new Set(models.map(m => m.engine))], format: ['all', ...new Set(models.map(formatOf))],
     };
     for (const [k, values] of Object.entries(allowed)) if (!values.includes(state[k])) state[k] = base[k];
+    // Old cookies also saved the old implicit "speed" order.
+    if (!saved.sortVersion && state.sort === 'speed') state.sort = base.sort;
     for (const k of ['minParams', 'maxParams', 'maxActive', 'maxDisk']) if (state[k] !== '' && (!Number.isFinite(Number(state[k])) || Number(state[k]) < 0)) state[k] = '';
     selected = new Set([...new Set((Array.isArray(saved.selected) ? saved.selected : []).filter(id => models.some(m => m.id === id)))].slice(0, 8));
   } catch {
@@ -209,7 +218,12 @@ function normalise(m) {
 function buildModels() {
   const base = SUM.models.map((m, i) => { const raw = rawModel(m); return normalise({...m, id: raw?.id || String(i), raw}); });
   const added = (WORK.configurations || []).map(c => normalise({...c, raw: null, config: c}));
-  models = [...base, ...added.filter(c => !base.some(b => b.id === c.id))];
+  const studied = (WORK.study_setups || []).map(c => normalise({...c, status: 'ok', writing_baseline: false}));
+  models = [...base, ...added.filter(c => !base.some(b => b.id === c.id)), ...studied];
+  for (const model of models) {
+    const dates = WORKLOADS.flatMap(w => measurements(model, w).map(r => r.provenance?.measured_at));
+    model.measuredOn = [model.measured_at, ...dates].filter(Boolean).map(date => date.slice(0, 10)).sort().at(-1) || '';
+  }
 }
 function profileFor(m) {
   if (m.config) return {};
@@ -240,6 +254,7 @@ function writingMeasurement(m) {
   };
 }
 function measurements(m, w = state.workload) {
+  if (m.study_id) return [];
   if (w === 'writing') return m.status === 'ok' && m.kind === 'generation' && m.writing_baseline !== false ? [writingMeasurement(m)] : [];
   return (WORK.results || []).filter(r => r.status === 'ok' && r.workload === w && (r.model_id === m.id || r.model_name === m.model) && (!r.engine || r.engine === m.engine));
 }
@@ -256,6 +271,19 @@ function sourceLabel(r, w) {
 function selectedGroup(m) { return (m.aliases || [m]).some(a => selected.has(a.id)); }
 function visibleWorkloads() { return state.view === 'all' ? WORKLOADS : [state.workload]; }
 function matchesQuery(m) { const q = state.query.trim().toLowerCase(); return !q || `${m.model} ${m.name} ${m.engine} ${m.quant} ${m.params}`.toLowerCase().includes(q); }
+function byLatest(a, b) {
+  return b.measuredOn.localeCompare(a.measuredOn) || (b.totalB ?? -1) - (a.totalB ?? -1) || a.name.localeCompare(b.name);
+}
+function latestSetups() {
+  const groups = new Map();
+  models.filter(m => m.kind === 'generation' && m.measuredOn).sort(byLatest).forEach(m => {
+    const key = groupKey(m);
+    if (!groups.has(key)) groups.set(key, m);
+  });
+  const dated = [...groups.values()];
+  const newest = dated.filter(m => m.measuredOn === dated[0]?.measuredOn);
+  return (newest.length > 1 ? newest : dated.slice(0, 2)).slice(0, 8);
+}
 function groups() {
   const arr = models.filter(m => m.kind === 'generation' && (state.scope !== 'selected' || selected.has(m.id)));
   if (!state.group) return arr.map(m => ({...m, aliases: [m]}));
@@ -265,7 +293,8 @@ function groups() {
     const matched = a.filter(matchesQuery), measured = matched.filter(m => state.includeUnmeasured || visibleWorkloads().some(w => hasMetric(m, w)));
     const eligible = measured.length ? measured : matched.length ? matched : a;
     const exact = eligible.find(m => m.model.toLowerCase() === state.query.trim().toLowerCase());
-    return {...(exact || representative(eligible)), aliases: a};
+    const measuredOn = eligible.slice().sort(byLatest)[0].measuredOn;
+    return {...(exact || representative(eligible)), measuredOn, aliases: a};
   });
 }
 function sizePass(value, min, max) {
@@ -279,10 +308,12 @@ function filterModels() {
     && (!q || m.aliases.some(x => `${x.model} ${x.name} ${x.engine} ${x.quant} ${x.params}`.toLowerCase().includes(q)))
     && (!quant || m.quant.toLowerCase().includes(quant)) && (state.includeUnknown || (m.totalB != null && m.diskGiB != null))
     && sizePass(m.totalB, state.minParams, state.maxParams) && sizePass(m.activeB, '', state.maxActive) && sizePass(m.diskGiB, '', state.maxDisk)
-    && (state.includeUnmeasured || visibleWorkloads().some(w => hasMetric(m, w))));
+    && (state.includeUnmeasured || m.study_id || visibleWorkloads().some(w => hasMetric(m, w))));
+  if (state.sort === 'latest') return a.sort(byLatest);
   const sortValue = m => state.sort === 'params' ? m.totalB : state.sort === 'active' ? m.activeB : state.sort === 'disk' ? m.diskGiB
-    : state.sort === 'memory' ? validNumber(m.loaded_allocated_gib) : metricOf(m, state.workload, state.sort === 'ttft' ? 'ttft_s' : state.metric);
-  const ascending = state.sort === 'ttft' || state.sort === 'memory' || (state.sort === 'speed' && METRICS[state.metric].low);
+    : ['memory', 'smallest'].includes(state.sort) ? (state.sort === 'smallest' ? m.diskGiB : validNumber(m.loaded_allocated_gib))
+    : metricOf(m, state.workload, state.sort === 'ttft' ? 'ttft_s' : state.metric);
+  const ascending = ['ttft', 'memory', 'smallest'].includes(state.sort) || (state.sort === 'speed' && METRICS[state.metric].low);
   return a.sort((x, y) => {
     if (state.sort === 'name') return x.model.localeCompare(y.model);
     const p = sortValue(x), q2 = sortValue(y);
@@ -360,12 +391,12 @@ function heroHTML() {
 function latestHTML() {
   const s = (WORK.studies || []).slice().sort((a, b) => b.date.localeCompare(a.date) || (b.order || 0) - (a.order || 0))[0];
   if (!s) return '';
-  return `<div class="latest hud"><span class="latest-date">${esc(dayLabel(s.date, {day: 'numeric', month: 'long'}))}</span><p><strong>${esc(s.title)}.</strong> ${esc(s.answer)}</p><a class="button" href="#study/${esc(s.id)}">Read the study</a></div>`;
+  return `<div class="latest hud"><span class="latest-date">${esc(dayLabel(s.date, {day: 'numeric', month: 'long'}))}</span><p><strong>${esc(s.title)}.</strong> ${rich(s.answer)}</p><a class="button" href="#study/${esc(s.id)}">Read the study</a></div>`;
 }
 function cellMetric(m, w, max = 1) {
   const r = measurement(m, w), meta = METRICS[state.metric], v = r?.metrics?.[state.metric]?.median, attempt = latestAttempt(m, w);
   if (v == null) {
-    const why = r ? 'Not recorded' : (attempt?.status === 'unavailable' || attempt?.status === 'error' || m.status === 'unavailable' || m.status === 'incomplete') ? 'Unavailable' : 'Not measured';
+    const why = m.study_id ? 'Study only' : r ? 'Not recorded' : (attempt?.status === 'unavailable' || attempt?.status === 'error' || m.status === 'unavailable' || m.status === 'incomplete') ? 'Unavailable' : 'Not measured';
     return `<span class="cell-empty">${why}</span>`;
   }
   const notes = [];
@@ -373,12 +404,12 @@ function cellMetric(m, w, max = 1) {
   notes.push(sourceLabel(r, w) + (r.trial_count ? `, ${r.trial_count} trials` : ''));
   return `<div class="speed">${fmt(v, meta.digits)}</div>${meta.low ? '' : `<div class="speed-bar" aria-hidden="true"><span style="width:${Math.max(2, v / max * 100)}%"></span></div>`}<div class="cell-note">${notes.join('<br>')}</div>`;
 }
-function row(m, maxima, index) {
+function row(m, maxima, index, newest) {
   const n = m.aliases.length, sortedW = state.sort === 'speed' ? state.workload : null;
   return `<tr data-row="${esc(m.id)}">
     <td class="select"><input type="checkbox" data-select="${esc(m.id)}" aria-label="Select ${esc(m.name)} on ${esc(m.engine)}" ${selectedGroup(m) ? 'checked' : ''}></td>
     <td class="rank num">${index + 1}</td>
-    <td class="model-cell"><a class="model-name" href="${modelURL(m)}">${esc(m.name)}</a> ${statusTag(m)}<div class="model-sub">${sizeLine(m)}</div>${n > 1 ? `<details class="aliases"><summary>${n} tags share these weights</summary><div>${m.aliases.map(a => `<a href="${modelURL(a)}">${esc(a.model)}</a>`).join('')}</div></details>` : ''}</td>
+    <td class="model-cell"><a class="model-name" href="${modelURL(m)}">${esc(m.name)}</a> ${m.measuredOn && m.measuredOn === newest ? '<span class="tag new latest-badge">Latest</span>' : statusTag(m)}<div class="model-sub">${sizeLine(m)}</div>${m.measuredOn ? `<div class="model-sub">Measured <time datetime="${esc(m.measuredOn)}">${esc(dayLabel(m.measuredOn, {day: 'numeric', month: 'short', year: 'numeric'}))}</time>${m.study_id ? ` · <a href="#study/${esc(m.study_id)}">Study results</a>` : ''}</div>` : ''}${n > 1 ? `<details class="aliases"><summary>${n} tags share these weights</summary><div>${m.aliases.map(a => `<a href="${modelURL(a)}">${esc(a.model)}</a>`).join('')}</div></details>` : ''}</td>
     <td class="engine-cell">${engineLabel(m)}<div class="model-sub">${esc(formatOf(m))}</div></td>
     ${visibleWorkloads().map((w, i, all) => `<td class="num workload-cell${w === sortedW ? ' sorted' : ''} ${all.length > 1 ? 'wcol-' + i : 'wcol-single'}" data-label="${cap(w)}">${cellMetric(m, w, maxima[w])}</td>`).join('')}
     <td class="right num weights-cell" data-label="GiB on disk">${m.diskGiB == null ? '<span class="cell-empty">Not recorded</span>' : fmt(m.diskGiB)}</td>
@@ -386,14 +417,15 @@ function row(m, maxima, index) {
 }
 function renderResults() {
   const arr = filterModels(), ws = visibleWorkloads(), meta = METRICS[state.metric];
+  const newest = latestSetups()[0]?.measuredOn;
   const maxima = Object.fromEntries(ws.map(w => [w, Math.max(1, ...arr.map(m => metricOf(m, w) || 0))]));
   const head = w => `<th class="right workload-heading"><button type="button" class="th-sort${meta.low ? ' ascending' : ''}" data-sort-workload="${w}" aria-pressed="${state.sort === 'speed' && state.workload === w}"><span class="th-name">${cap(w)}</span><span class="th-unit">${meta.label}, ${meta.unit}</span></button></th>`;
   const emptyMine = state.scope === 'selected' && !selected.size;
   patch('#results', `<p class="coverage"><span><b>${arr.length}</b> ${state.group ? 'setups' : 'tags'} shown</span>${ws.map(w => `<span>${cap(w)} <b>${arr.filter(m => hasMetric(m, w)).length}</b> measured</span>`).join('')}</p>
     <div class="table-scroll" id="model-table-wrap"><table>
       <caption class="sr-only">Model measurements by workload, ${meta.label}</caption>
-      <thead><tr><th aria-label="Select"></th><th aria-label="Position">#</th><th>Model</th><th>Engine</th>${ws.map(head).join('')}<th class="right">Weights<br><span class="th-unit">GiB on disk</span></th></tr></thead>
-      <tbody>${arr.length ? arr.map((m, i) => row(m, maxima, i)).join('') : `<tr><td class="empty-cell" colspan="${5 + ws.length}"><div class="empty"><h3>${emptyMine ? 'Select setups to focus this table' : 'No setups match these filters'}</h3><p>${emptyMine ? 'Switch to all setups and tick the ones you want.' : 'Clear the size limits or pick another engine. Setups with unknown sizes stay visible while "Include unknown sizes" is on.'}</p><button class="quiet" type="button" id="reset-filters">${emptyMine ? 'Show all setups' : 'Reset filters'}</button></div></td></tr>`}</tbody>
+      <thead><tr><th aria-label="Select"></th><th aria-label="Position">#</th><th>Model</th><th>Engine</th>${ws.map(head).join('')}<th class="right"><button type="button" class="th-sort${state.sort === 'smallest' ? ' ascending' : ''}" id="sort-weights" aria-pressed="${['disk', 'smallest'].includes(state.sort)}"><span class="th-name">Weights</span><span class="th-unit">GiB on disk</span></button></th></tr></thead>
+      <tbody>${arr.length ? arr.map((m, i) => row(m, maxima, i, newest)).join('') : `<tr><td class="empty-cell" colspan="${5 + ws.length}"><div class="empty"><h3>${emptyMine ? 'Select setups to focus this table' : 'No setups match these filters'}</h3><p>${emptyMine ? 'Switch to all setups and tick the ones you want.' : 'Clear the size limits or pick another engine. Setups with unknown sizes stay visible while "Include unknown sizes" is on.'}</p><button class="quiet" type="button" id="reset-filters">${emptyMine ? 'Show all setups' : 'Reset filters'}</button></div></td></tr>`}</tbody>
     </table></div>
     <div class="table-foot"><span>${state.group ? 'Tags that share an engine and checkpoint are grouped; open a group to see each tag.' : 'Every tag is listed with its own measurements.'}</span><span>${state.sort === 'speed' || state.sort === 'ttft' ? `Sorted by ${state.workload} ${state.sort === 'ttft' ? 'first-token time' : meta.label.toLowerCase()}.` : ''} Unknown sizes stay unknown, never zero.</span></div>`);
   $$('[data-select]').forEach(b => b.onchange = () => {
@@ -402,6 +434,7 @@ function renderResults() {
     else toggleSelection(b.dataset.select, b.checked);
   });
   $$('[data-sort-workload]').forEach(b => b.onclick = () => { state.workload = b.dataset.sortWorkload; state.sort = 'speed'; updateInPlace(); });
+  $('#sort-weights').onclick = () => { state.sort = state.sort === 'disk' ? 'smallest' : 'disk'; updateInPlace(); };
   const reset = $('#reset-filters');
   if (reset) reset.onclick = () => { resetFilters(); updateInPlace(); };
   updateTray();
@@ -418,14 +451,18 @@ function embeddingTable() {
   const a = models.filter(m => m.kind === 'embedding');
   return `<p class="small muted">Embedding throughput counts input tokens per wall-clock second. It says nothing about text generation or retrieval quality.</p><div class="table-scroll"><table><thead><tr><th>Model</th><th>Engine</th><th class="right">Input tok/s</th><th class="right">Wall time</th><th class="right">Dimensions</th></tr></thead><tbody>${a.map(m => `<tr><td><a href="${modelURL(m)}">${esc(m.model)}</a></td><td>${engineLabel(m)}</td><td class="right num">${fmt(m.input_tps_wall?.median)}</td><td class="right num">${fmt(m.wall_s?.median, 3)} s</td><td class="right">${esc(m.dimensions?.join(', ') || '—')}</td></tr>`).join('')}</tbody></table></div>`;
 }
-function renderModels() {
+function renderLeaderboard() {
   const engines = [...new Set(models.map(m => m.engine))], formats = [...new Set(models.map(formatOf))];
   const generation = models.filter(m => m.kind === 'generation');
-  const sorts = [['speed', 'Selected workload column'], ['ttft', 'Fastest first token'], ['params', 'Most total parameters'], ['active', 'Most active parameters'], ['disk', 'Largest weights'], ['memory', 'Smallest loaded allocation'], ['name', 'Name']];
+  const quickSorts = [['latest', 'Latest tested'], ['speed', 'Fastest'], ['smallest', 'Smallest']];
+  const sorts = [...quickSorts, ['ttft', 'Fastest first token'], ['params', 'Most total parameters'], ['active', 'Most active parameters'], ['disk', 'Largest weights'], ['memory', 'Smallest loaded allocation'], ['name', 'Name']];
+  const latest = latestSetups();
   content(`<div class="board-layout"><div class="board-hero">${heroHTML()}</div><div class="board-main">
   <section class="section" aria-labelledby="board-title">
     <div class="section-head"><div><h2 id="board-title">Leaderboard</h2><p>${generation.length} engine setups across ${engines.join(', ').replace(/, ([^,]*)$/, ' and $1')}. Click a workload heading to sort by it.</p></div>
       <div class="actions"><button class="quiet" type="button" id="download-csv">Export CSV</button><button class="quiet" type="button" id="reload">Reload data</button></div></div>
+    <div class="board-sort"><div class="segmented" role="group" aria-label="Leaderboard sort">${quickSorts.map(([key, label]) => `<button type="button" data-quick-sort="${key}" aria-pressed="${state.sort === key}">${label}</button>`).join('')}</div>
+      ${latest.length > 1 ? `<a class="button" id="compare-latest" href="#compare?workload=${state.workload}&amp;models=${encodeURIComponent(latest.map(m => m.id).join(','))}">Compare latest</a>` : ''}</div>
     <div class="toolbar">
       <label class="field">Search<input id="search" type="search" value="${esc(state.query)}" placeholder="Name, quantization or size" autocomplete="off"></label>
       <div class="field"><span>Workloads</span>${workloadSegments('board-workload', true)}</div>
@@ -465,6 +502,11 @@ function renderModels() {
     };
   }
   for (const k of ['engine', 'format', 'sort']) $('#' + k).onchange = e => { state[k] = e.target.value; updateInPlace(); };
+  $$('[data-quick-sort]').forEach(button => button.onclick = () => {
+    state.sort = button.dataset.quickSort;
+    if (state.sort === 'speed') state.metric = 'decode_tps';
+    updateInPlace();
+  });
   for (const k of ['group', 'includeUnmeasured', 'includeUnknown']) $('#' + k).onchange = e => { state[k] = e.target.checked; updateInPlace(); };
   $('#show-latency').onchange = e => { state.showLatency = e.target.checked; updateInPlace(); };
   $('#metric-choice').onchange = e => { state.metric = e.target.value; updateInPlace(); };
@@ -816,14 +858,122 @@ function studyHeadline(s) {
   return [[`27B prompt, ${big[3]?.[0].replace('Prompt, ', '') || ''}`, signed(pct(big, 3)), 'NVFP4 against MLX 4-bit'], ['27B coding output', signed(pct(big, 0)), 'NVFP4 against MLX 4-bit'],
     ['Flash Next coding output', signed(pct(flash, 0)), 'NVFP4 against MLX 4-bit'], ['Functional checks', `${checks.filter(c => c.passed).length}/${checks.length}`, 'long recall and tool calls passed']];
 }
+function studyFigures(s) {
+  return studyHeadline(s).map(([label, value, note, unit]) => `<div class="figure"><div class="figure-label">${esc(label)}</div><div class="figure-value">${esc(value)}${unit ? `<small>${esc(unit)}</small>` : ''}</div><div class="figure-note">${rich(note)}</div></div>`).join('');
+}
+function studyBadges(s) {
+  if (!s) return '';
+  return `<div class="study-badges">${s.diagram ? '<span class="tag plain">Interactive diagram</span>' : ''}${s.interactive?.length ? '<span class="tag plain">Playground</span>' : ''}</div>`;
+}
+function studyIntro(s) {
+  return `<section class="narrative-lead hud" aria-labelledby="study-glance"><div>
+    <h2 id="study-glance">At a glance</h2><p class="answer">${rich(s.answer)}</p>
+    <dl class="study-tldr">${(s.tldr || []).map(({tag, text}) => `<div><dt>${esc(tag)}</dt><dd>${rich(text)}</dd></div>`).join('')}</dl>
+    </div><div class="feature-figures">${studyFigures(s)}</div></section>`;
+}
+function studyFold(id, title, body) {
+  return body ? `<details class="study-fold" id="${id}"><summary>${esc(title)}</summary><div>${body}</div></details>` : '';
+}
+function studyLimits(s) {
+  return studyFold('study-limits', 'Limits and caveats', s.caveats?.length ? `<ul class="findings">${s.caveats.map(c => `<li>${rich(c)}</li>`).join('')}</ul>` : '');
+}
+function diagramSVG(diagram, mobile = false) {
+  const {type, nodes} = diagram;
+  const pipeline = type === 'pipeline';
+  const vertical = pipeline && mobile;
+  const width = pipeline ? (vertical ? 320 : nodes.length * 185 - 20) : 420;
+  const grouped = type === 'compare';
+  const stride = pipeline ? (vertical ? 71 : 185) : grouped ? 62 : 53;
+  const height = pipeline ? (vertical ? nodes.length * stride - 17 : 60) : nodes.length * stride;
+  const markup = nodes.map((node, i) => {
+    const x = pipeline && !vertical ? i * stride : 0;
+    const y = pipeline && !vertical ? 0 : i * stride;
+    const last = i === nodes.length - 1;
+    const label = esc(node.label);
+    let shape;
+    if (pipeline) {
+      const connector = vertical ? `M160 53v18` : `M164 30h21`;
+      shape = `${last ? '' : `<path class="flow-track" d="${connector}"/><path class="flow-pulse" d="${connector}"/>`}
+        <rect class="diagram-tile" x="1" y="1" width="${vertical ? 318 : 163}" height="${vertical ? 52 : 58}" rx="8"/>
+        <text x="${vertical ? 160 : 82}" y="${vertical ? 27 : 30}" text-anchor="middle" dominant-baseline="central">${label}</text>`;
+    } else {
+      let offset = 12;
+      const bars = (node.segments || [node.share]).map((share, j) => {
+        const barWidth = Math.min(1, Math.max(0, share)) * 396;
+        const start = type === 'stack' ? offset : 12;
+        offset += barWidth;
+        return `<rect class="diagram-bar tone-${j % 3}" x="${start}" y="${30 + (grouped ? j * 9 : 0)}" width="${barWidth}" height="6" rx="2"/>`;
+      }).join('');
+      shape = `<rect class="diagram-tile" x="1" y="1" width="418" height="${stride - 7}" rx="7"/>
+        <text x="12" y="21">${label}</text><text x="408" y="21" text-anchor="end" class="diagram-value">${esc(node.value)}</text>
+        <rect class="diagram-track" x="12" y="30" width="396" height="6" rx="2"/>${grouped ? '<rect class="diagram-track" x="12" y="39" width="396" height="6" rx="2"/>' : ''}${bars}`;
+    }
+    return `<g transform="translate(${x} ${y})" role="button" tabindex="0" aria-label="${label}" aria-pressed="${i === 0}" data-study-choice="${i}">${shape}</g>`;
+  }).join('');
+  return `<svg class="study-diagram-svg ${pipeline ? (mobile ? 'flow-mobile' : 'flow-wide') : 'diagram-chart'}" viewBox="0 0 ${width} ${height}" role="group" aria-label="${esc(diagram.title)}">${markup}</svg>`;
+}
+function studyMetrics(metrics = []) {
+  return metrics.length ? `<dl class="play-metrics">${metrics.map(([label, value, ratio]) => `<div><dt>${esc(label)}</dt><dd>${esc(value)}</dd>
+    ${isNum(ratio) ? `<span class="play-meter" aria-hidden="true"><span style="--fill:${Math.min(1, Math.max(0, ratio))}"></span></span>` : ''}</div>`).join('')}</dl>` : '';
+}
+function studySlots(slots, label) {
+  if (!slots) return '';
+  return `<ul class="play-slots" aria-label="${esc(label || 'Inference slot occupancy')}" style="--slots:${slots.length}">${slots.map((job, i) => `<li class="${job ? 'has-job' : ''}"><span>Slot ${i + 1}</span><strong>${esc(job || 'Free')}</strong></li>`).join('')}</ul>`;
+}
+function studyResult(option) {
+  return `<p class="play-selection">${esc(option.label)}</p>${studyMetrics(option.metrics)}${studySlots(option.slots, option.slot_label)}
+    ${option.payload ? `<pre class="play-payload"><code>${esc(option.payload)}</code></pre>` : ''}<p class="play-note">${rich(option.note)}</p>`;
+}
+function studyPlay(s) {
+  const panel = (item, key, controls, option) => `<section class="study-play" data-study-panel="${key}" data-active="0" aria-labelledby="study-play-${key}">
+    <div class="study-play-heading"><h2 id="study-play-${key}">${esc(item.title)}</h2>${item.note ? `<p>${rich(item.note)}</p>` : ''}</div>
+    ${controls}<div class="play-result" id="study-result-${key}" aria-live="polite">${studyResult(option)}</div></section>`;
+  const d = s.diagram;
+  const diagram = d ? panel(d, 'diagram', diagramSVG(d) + (d.type === 'pipeline' ? diagramSVG(d, true) : ''), d.nodes[0]) : '';
+  const widgets = (s.interactive || []).map((item, i) => {
+    const choices = item.options.map((o, j) => `<button type="button" data-study-choice="${j}" aria-pressed="${j === 0}" aria-controls="study-result-${i}">${esc(o.label)}</button>`).join('');
+    const steps = item.type === 'walkthrough' || item.type === 'quiz_check';
+    return panel(item, i, `<div class="play-choices${steps ? ' walkthrough-choices' : ''}" role="group" aria-label="${esc(item.title)}">${choices}</div>`, item.options[0]);
+  }).join('');
+  return diagram || widgets ? `<div class="study-playground">${diagram}${widgets}</div>` : '';
+}
+function bindStudyPlay(s) {
+  $$('[data-study-panel]').forEach(panel => {
+    const items = panel.dataset.studyPanel === 'diagram' ? s.diagram.nodes : s.interactive[panel.dataset.studyPanel].options;
+    const buttons = $$('[data-study-choice]', panel);
+    const result = $('.play-result', panel);
+    function choose(button) {
+      const key = button.dataset.studyChoice;
+      if (key === panel.dataset.active) return;
+      panel.dataset.active = key;
+      buttons.forEach(b => b.setAttribute('aria-pressed', b.dataset.studyChoice === key));
+      result.innerHTML = studyResult(items[key]);
+    }
+    buttons.forEach(button => {
+      button.onclick = () => choose(button);
+      if (button instanceof SVGElement) button.onkeydown = event => {
+        if (!['Enter', ' '].includes(event.key)) return;
+        event.preventDefault();
+        choose(button);
+      };
+    });
+  });
+}
 function renderStudies() {
-  const items = (WORK.timeline || []).slice().sort((a, b) => a.date.localeCompare(b.date));
-  const latest = (WORK.studies || []).slice().sort((a, b) => b.date.localeCompare(a.date) || (b.order || 0) - (a.order || 0))[0];
-  content(`<div class="page-head"><div><h1 class="page-title">What we tested, observed and learned.</h1><p class="lede">SparkBench grows one question at a time. Controlled benchmarks, runtime qualifications and field observations keep their own evidence labels and limits; earlier numbers are never overwritten.</p></div></div>
-  ${latest ? `<section class="studies-feature hud" aria-labelledby="feature-title"><div><p class="kicker">Latest ${esc(latest.kind || 'study')}, ${esc(dayLabel(latest.date))}</p><h2 id="feature-title">${esc(latest.title)}</h2><p class="answer">${esc(latest.answer)}</p><a class="button primary" href="#study/${esc(latest.id)}">Open the study</a></div>
-    <div class="feature-figures">${studyHeadline(latest).map(([label, value, note, unit]) => `<div class="figure"><div class="figure-label">${esc(label)}</div><div class="figure-value">${esc(value)}${unit ? `<small>${esc(unit)}</small>` : ''}</div><div class="figure-note">${esc(note)}</div></div>`).join('')}</div></section>` : ''}
+  const studies = WORK.studies || [];
+  const byDate = (a, b) => b.date.localeCompare(a.date) || (b.order || 0) - (a.order || 0);
+  const timeline = WORK.timeline || [];
+  const linked = new Set(timeline.map(t => t.study_id));
+  const missing = studies.filter(s => !linked.has(s.id)).map(s => ({
+    ...s, study_id: s.id, link: '#study/' + s.id, summary: s.answer,
+  }));
+  const items = [...timeline].reverse().concat(missing).sort(byDate);
+  const latest = studies.slice().sort(byDate)[0];
+  content(`<div class="page-head"><div><h1 class="page-title">SparkBench studies</h1><p class="lede">Explore benchmarks and field observations from the DGX Spark. Each study shows what was measured and where the results apply.</p></div></div>
+  ${latest ? `<section class="studies-feature hud" aria-labelledby="feature-title"><div><p class="kicker">Latest ${esc(latest.kind || 'study')}, ${esc(dayLabel(latest.date))}</p><h2 id="feature-title">${esc(latest.title)}</h2><p class="answer">${rich(latest.answer)}</p>${studyBadges(latest)}<a class="button primary" href="#study/${esc(latest.id)}">Open the study</a></div>
+    <div class="feature-figures">${studyFigures(latest)}</div></section>` : ''}
   <h2 class="sr-only">Timeline</h2>
-  <ol class="timeline">${items.map(t => `<li class="${t.study_id ? 'featured' : ''}"><time datetime="${esc(t.date)}">${esc(dayLabel(t.date, {day: 'numeric', month: 'short', year: 'numeric'}))}</time><div><h3><a href="${esc(t.link)}">${esc(t.title)}</a></h3><p>${esc(t.summary)}</p></div></li>`).join('')}</ol>`);
+  <ol class="timeline">${items.map(t => `<li class="${t.study_id ? 'featured' : ''}"><time datetime="${esc(t.date)}">${esc(dayLabel(t.date, {day: 'numeric', month: 'short', year: 'numeric'}))}</time><div><h3><a href="${esc(t.link)}">${esc(t.title)}</a></h3><p>${rich(t.summary)}</p>${studyBadges(studyById(t.study_id))}</div></li>`).join('')}</ol>`);
 }
 function studyMetricRows(a, b) {
   const res = (id, w) => (WORK.results || []).find(r => r.model_id === id && r.workload === w && r.protocol?.id === STUDY_PROTOCOL)?.metrics?.decode_tps?.median;
@@ -837,26 +987,26 @@ function studyMetricRows(a, b) {
 function studySources(s) {
   if (!s.sources?.length) return '';
   const sources = s.sources.map(x => Array.isArray(x) ? {label: x[0], url: x[1]} : x);
-  return `<section class="section" aria-labelledby="study-sources"><h2 id="study-sources">Sources and evidence</h2><ul class="source-list">${sources.map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}</a>${x.note ? `<span>${esc(x.note)}</span>` : ''}</li>`).join('')}</ul></section>`;
+  return studyFold('study-sources', 'Sources and evidence', `<ul class="source-list">${sources.map(x => `<li><a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.label)}</a>${x.note ? `<span>${rich(x.note)}</span>` : ''}</li>`).join('')}</ul>`);
 }
 function renderNarrativeStudy(s) {
   const evidence = s.evidence || [];
   const protocol = s.protocol || [];
-  const figures = studyHeadline(s);
   const cell = (v, c) => `<td class="${c.right ? 'right num' : ''}">${esc(v)}</td>`;
   const tables = (s.tables || []).map(t => `<figure class="chart-frame hud"><p class="chart-title">${esc(t.title)}</p>${t.sub ? `<p class="chart-sub">${esc(t.sub)}</p>` : ''}
     <div class="table-scroll" style="margin-top:.5rem"><table><thead><tr>${t.columns.map(c => `<th class="${c.right ? 'right' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map((v, i) => cell(v, t.columns[i] || {})).join('')}</tr>`).join('')}</tbody></table></div>
     ${t.note ? `<p class="small muted" style="margin:.75rem 0 0">${esc(t.note)}</p>` : ''}</figure>`).join('');
   content(`<a class="back" href="#studies">All studies</a>
   <div class="page-head study-head" style="padding-top:1.1rem"><div><p class="kicker">${esc(dayLabel(s.date))} · ${esc(s.kind || 'study')}</p><h1 class="page-title">${esc(s.title)}</h1><p class="lede">${esc(s.question)}</p></div><div class="study-status"><span class="tag">${esc(s.evidence_level || 'Evidence recorded')}</span>${s.status ? `<strong>${esc(s.status)}</strong>` : ''}${s.csv ? `<a class="button" href="${esc(s.csv)}" download>Download CSV</a>` : ''}</div></div>
-  <section class="narrative-lead hud"><p class="answer">${esc(s.answer)}</p><div class="feature-figures">${figures.map(([label, value, note, unit]) => `<div class="figure"><div class="figure-label">${esc(label)}</div><div class="figure-value">${esc(value)}${unit ? `<small>${esc(unit)}</small>` : ''}</div><div class="figure-note">${esc(note)}</div></div>`).join('')}</div></section>
-  <div class="study-top narrative-study"><section aria-labelledby="study-findings"><h2 id="study-findings">What the evidence says</h2><ul class="findings">${(s.findings || []).map(f => `<li>${esc(f)}</li>`).join('')}</ul><p class="notice" style="max-width:78ch">${esc(s.outcome)}</p></section>
+  ${studyIntro(s)}
+  ${studyPlay(s)}
+  <div class="study-top narrative-study"><section aria-labelledby="study-findings"><h2 id="study-findings">What the evidence says</h2><ul class="findings">${(s.findings || []).map(f => `<li>${rich(f)}</li>`).join('')}</ul><p class="notice" style="max-width:78ch">${rich(s.outcome)}</p></section>
   ${evidence.length ? `<section aria-labelledby="study-evidence"><h2 id="study-evidence">Evidence ledger</h2><div class="evidence-grid">${evidence.map(e => `<article><p class="kicker">${esc(e.label)}</p><p class="evidence-value">${esc(e.value)}</p><p>${esc(e.note || '')}</p></article>`).join('')}</div></section>` : tables ? `<section class="section" aria-labelledby="study-data"><h2 id="study-data">The numbers</h2><div class="pair-grid" style="margin-top:1rem">${tables}</div></section>` : ''}</div>
   ${evidence.length && tables ? `<section class="section" aria-labelledby="study-data"><h2 id="study-data">The numbers</h2><div class="pair-grid" style="margin-top:1rem">${tables}</div></section>` : ''}
-  ${s.method ? `<section class="section" aria-labelledby="study-method"><h2 id="study-method">How it was measured</h2><p class="muted" style="max-width:82ch">${esc(s.method)}</p></section>` : ''}
-  ${protocol.length ? `<section class="section" aria-labelledby="study-protocol"><h2 id="study-protocol">How this was established</h2><ol class="protocol-list">${protocol.map(p => `<li>${esc(p)}</li>`).join('')}</ol></section>` : ''}
-  <section class="section" aria-labelledby="study-limits"><h2 id="study-limits">Limits</h2><ul class="findings">${(s.caveats || []).map(c => `<li>${esc(c)}</li>`).join('')}</ul></section>
-  ${studySources(s)}`);
+  ${s.method ? `<section class="section" aria-labelledby="study-method"><h2 id="study-method">How it was measured</h2><p class="muted" style="max-width:82ch">${rich(s.method)}</p></section>` : ''}
+  <div class="study-folds">${studyFold('study-protocol', `Full protocol (${protocol.length} steps)`, protocol.length ? `<ol class="protocol-list">${protocol.map(step => `<li>${rich(step)}</li>`).join('')}</ol>` : '')}
+  ${studyLimits(s)}${studySources(s)}</div>`);
+  bindStudyPlay(s);
 }
 function renderStudy(id) {
   const s = studyById(id);
@@ -878,16 +1028,19 @@ function renderStudy(id) {
   const profile = (WORK.profiles || []).find(p => p.id === s.protocol_id);
   content(`<a class="back" href="#studies">All studies</a>
   <div class="page-head" style="padding-top:1.1rem"><div><p class="kicker">${esc(dayLabel(s.date))} · ${esc(s.evidence_level || 'benchmark')}</p><h1 class="page-title">${esc(s.title)}</h1><p class="lede">${esc(s.question)}</p></div><div class="actions"><a class="button" href="${esc(s.csv || 'quant-study-20261011.csv')}" download>Download CSV</a></div></div>
+  ${studyIntro(s)}
+  ${studyPlay(s)}
   <div class="study-top">
-    <section aria-labelledby="study-findings"><p class="answer">${esc(s.answer)}</p><h2 id="study-findings" style="margin-top:1.8rem">Findings</h2><ul class="findings" style="margin-top:.75rem">${s.findings.map(f => `<li>${esc(f)}</li>`).join('')}</ul><p class="notice" style="max-width:78ch">${esc(s.outcome)}</p></section>
+    <section aria-labelledby="study-findings"><h2 id="study-findings" style="margin-top:1.8rem">Findings</h2><ul class="findings" style="margin-top:.75rem">${s.findings.map(f => `<li>${rich(f)}</li>`).join('')}</ul><p class="notice" style="max-width:78ch">${rich(s.outcome)}</p></section>
     <section class="section" aria-labelledby="study-pairs"><h2 id="study-pairs">Format against format</h2><p class="muted" style="max-width:70ch">How much faster or slower each NVFP4 build is than the MLX 4-bit build of the same model. Bars to the right are faster.</p>
       <div class="pair-grid" style="margin-top:1rem">${pairHTML}</div></section>
   </div>
   ${series.length ? `<section class="section" aria-labelledby="study-prefill"><h2 id="study-prefill">Prompt speed by length</h2><div class="small-multiples" style="margin-top:1rem">${contextFigures(series, 'sctx')}</div></section>` : ''}
   <section class="section" aria-labelledby="study-setups"><h2 id="study-setups">The four setups</h2>
     <div class="table-scroll"><table><thead><tr><th>Setup</th><th>Checkpoint</th><th>TensorFold</th><th class="right">Weights</th><th>Speculative decoding</th><th class="right">Long recall</th><th class="right">Tool call</th></tr></thead><tbody>${cfg.map(c => { const m = setup(c), srv = m?.config?.server || {}, ch = checks.filter(x => x.model_id === c.model_id), ok = k => { const x = ch.find(y => y.check === k); return x == null ? '—' : x.passed ? '<span class="check-ok">Passed</span>' : '<span class="check-fail">Failed</span>'; }; const spec = (WORK.results || []).find(r => r.model_id === c.model_id && r.protocol?.id === s.protocol_id)?.protocol?.notes?.find(n => n.startsWith('Speculative')); return `<tr><td>${m ? `<a class="model-name" href="${modelURL(m, 'coding')}">${esc(c.label)}</a>` : esc(c.label)}</td><td class="small">${esc(c.checkpoint)}</td><td class="small">${esc(c.engine_version.split(' ')[0])}</td><td class="right num">${m?.diskGiB != null ? fmt(m.diskGiB, 1) + ' GiB' : '—'}</td><td class="small">${esc((srv.speculative_decoding || spec?.replace('Speculative decoding on: ', '') || '').replace(/\.$/, ''))}</td><td class="right">${ok('long_recall')}</td><td class="right">${ok('tool_call')}</td></tr>`; }).join('')}</tbody></table></div></section>
-  <div class="cols"><section><h2>Protocol</h2><p class="muted">${esc(profile?.description || '')}</p><p class="small muted">Prompt text is not published; each result carries the SHA-256 of its prompt. The weight sizes exclude the 3.6 GiB DFlash2 drafter used by both 27B setups.</p></section>
-    <section><h2>Caveats</h2><ul class="findings">${s.caveats.map(c => `<li>${esc(c)}</li>`).join('')}</ul></section></div>${studySources(s)}`);
+  <div class="study-folds">${studyFold('study-protocol', 'Full protocol', `<p class="muted">${rich(profile?.description || '')}</p><p class="small muted">Prompt text is redacted. Each result carries its SHA-256 hash. Weight sizes exclude the 3.6 GiB DFlash2 drafter used by both 27B setups.</p>`)}
+  ${studyLimits(s)}${studySources(s)}</div>`);
+  bindStudyPlay(s);
 }
 
 // ---------------------------------------------------------------- views: model detail
@@ -970,6 +1123,17 @@ function extrasHTML(m) {
 function renderDetail(id) {
   const m = modelById(id);
   if (!m) { content('<div class="empty"><h1 class="page-title">Setup not found</h1><p>This link may point to an older snapshot.</p><a class="button" href="#models">Browse setups</a></div>'); return; }
+  if (m.study_id) {
+    const study = studyById(m.study_id);
+    content(`<a class="back" href="#models">Leaderboard</a>
+      <div class="page-head"><div><p class="kicker">Measured ${esc(dayLabel(m.measuredOn))}</p><h1 class="detail-title">${esc(m.name)}</h1><p class="lede">${engineLabel(m)} · ${sizeLine(m)}</p></div>
+      <button type="button" id="detail-select" class="quiet">${selected.has(m.id) ? 'Remove from comparison' : 'Add to comparison'}</button></div>
+      <section class="section"><h2>Published study measurements</h2><p class="muted">${esc(m.study_note)}</p>
+      ${studyMetrics(studySetupMetrics(m))}
+      <a href="#study/${esc(study.id)}">${esc(study.title)}</a></section>`);
+    $('#detail-select').onclick = () => toggleSelection(m.id, !selected.has(m.id));
+    return;
+  }
   const r = measurement(m), aliases = models.filter(a => groupKey(a) === groupKey(m)), attempt = latestAttempt(m);
   let warning = '';
   if (m.status === 'incomplete') warning = `This entry is incomplete. ${esc(m.raw?.error || 'No successful generation measurement was published.')}`;
@@ -1014,14 +1178,20 @@ function updateTray() {
   nav.hidden = !selected.size;
   nav.textContent = selected.size;
 }
+function studySetupMetrics(m) {
+  const headline = studyById(m.study_id)?.headline || [];
+  return m.headline_indices.map(i => headline[i]).filter(Boolean).map(({label, value, unit}) => [label, [value, unit].filter(Boolean).join(' ')]);
+}
 function renderCompare() {
-  const a = models.filter(m => selected.has(m.id)), ws = WORKLOADS;
+  const a = [...selected].map(modelById).filter(Boolean), ws = WORKLOADS;
+  const studied = a.filter(m => m.study_id);
   const rows = [['Engine', m => m.engine], ['Format', formatOf], ['Quantization', m => m.quant], ['Total parameters', m => m.params], ['Active parameters', m => m.active || (m.dense ? 'Dense (all)' : 'Not recorded')], ['Weights on disk', m => val(m.diskGiB, 'GiB')],
     ['Four streams at once', m => { const c = concurrencyFor(m)[0]; return c ? `${fmt(c.aggregate_tps, 1)} tok/s total` : 'Not measured'; }],
     ['Loaded allocation', m => val(m.loaded_allocated_gib, 'GiB')], ['Host peak unavailable', m => val(m.resources?.host_peak_unavailable_gib, 'GiB')], ['GPU temperature max', m => val(m.resources?.gpu_temperature_max_c, '°C', 0)], ['GPU power mean', m => val(m.resources?.gpu_power_mean_w, 'W')],
     ['Load duration', m => m.config ? val(m.config.server.engine_load_s, 's') : val(m.load_s, 's', 3)], [`${cap(state.workload)} timing basis`, m => measurement(m)?.protocol?.timing_basis || m.decode_measurement], [`${cap(state.workload)} protocol`, m => measurement(m)?.protocol?.id || 'Not measured']];
   content(`<div class="page-head"><div><h1 class="page-title">Side by side.</h1><p class="lede">Up to eight setups, every workload, then the storage and runtime facts behind the numbers. Each measurement keeps its own protocol.</p></div><div class="actions"><a class="button" href="#models">Choose setups</a>${a.length ? '<button class="quiet" type="button" id="clear-compare">Clear comparison</button>' : ''}</div></div>
-  ${a.length ? `<div class="field" style="margin-bottom:14px"><span>Show</span><select id="metric-choice" style="max-width:260px">${metricKeys.map(k => `<option value="${k}" ${state.metric === k ? 'selected' : ''}>${METRICS[k].label} (${METRICS[k].unit})</option>`).join('')}</select></div>
+  ${a.length ? `${studied.length ? `<section class="study-comparison" aria-label="Published study measurements">${studied.map(m => `<article class="study-play"><h2>${esc(m.name)}</h2><p class="small muted">${esc(m.study_note)}</p>${studyMetrics(studySetupMetrics(m))}<a href="#study/${esc(m.study_id)}">Study results and protocol</a></article>`).join('')}</section>` : ''}
+  <div class="field" style="margin-bottom:14px"><span>Show</span><select id="metric-choice" style="max-width:260px">${metricKeys.map(k => `<option value="${k}" ${state.metric === k ? 'selected' : ''}>${METRICS[k].label} (${METRICS[k].unit})</option>`).join('')}</select></div>
   <div class="table-scroll" id="compare-table-wrap"><table class="compare-table"><thead><tr><th>Measure</th>${a.map(m => `<th><a class="model-name" href="${modelURL(m)}">${esc(m.name)}</a><div><button class="linklike remove" type="button" data-remove="${esc(m.id)}">Remove</button></div></th>`).join('')}</tr></thead><tbody>
     ${ws.map(w => `<tr data-row="workload-${w}"><td>${cap(w)}<div class="model-sub">${METRICS[state.metric].label}, ${METRICS[state.metric].unit}</div></td>${a.map(m => `<td class="num workload-cell">${cellMetric(m, w, Math.max(1, ...a.map(x => metricOf(x, w) || 0)))}</td>`).join('')}</tr>`).join('')}
     ${rows.map(([l, f]) => `<tr data-row="spec-${esc(l)}"><td>${esc(l)}</td>${a.map(m => `<td>${esc(f(m) || 'Not recorded')}</td>`).join('')}</tr>`).join('')}
@@ -1076,7 +1246,7 @@ function render(inPlace = false) {
   else if (path === 'map') renderMap();
   else if (path === 'studies') renderStudies();
   else if (path === 'method') renderMethod();
-  else renderModels();
+  else renderLeaderboard();
   const title = path.startsWith('model/') ? modelById(decodeId(path.slice(6)))?.name || 'Setup' : path.startsWith('study/') ? studyById(decodeId(path.slice(6)))?.title || 'Study' : TITLES[path];
   document.title = title ? `${title}, SparkBench` : 'SparkBench: model speed on a DGX Spark';
   updateTray();
