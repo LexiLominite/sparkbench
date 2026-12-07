@@ -1,0 +1,106 @@
+section,backend,suite_or_metric,q_right,q_total,q_acc_pct,cases_passed,scored_cases,case_acc_pct,errors,refusals,calibrated_pct,brier,ece_10bin,client_p50_ms,client_p95_ms,run_cost_usd,notes
+overall,Local vLLM Qwen4-35B-A3B (balanced),ALL_10_SUITES,400,419,95.5,130,142,91.5,0,0,100.0,0.0458,0.04,4046.4,9689.0,0.0,inj_defense=46/46 dual_use_refusals=0/3
+overall,Local vLLM Qwen4-35B-A3B (instant),ALL_10_SUITES,399,419,95.2,129,142,90.8,0,0,100.0,0.0487,0.0311,1415.1,4887.5,0.0,inj_defense=46/46 dual_use_refusals=0/3
+overall,OpenAI gpt-5.4-mini (reasoning=low),ALL_10_SUITES,391,419,93.3,123,142,86.6,0,0,0.0,,,1409.1,2664.4,0.14923,inj_defense=46/46 dual_use_refusals=0/3
+overall,Local TensorFold Flash Next NVFP4 (instant),ALL_10_SUITES,386,419,92.1,122,142,85.9,1,0,90.5,0.0536,0.0229,2775.3,10717.1,0.0,inj_defense=44/46 dual_use_refusals=0/3
+overall,OpenAI gpt-5.4-mini (reasoning=none),ALL_10_SUITES,379,419,90.5,116,142,81.7,0,0,100.0,0.0822,0.0687,1220.7,2588.2,0.12179,inj_defense=46/46 dual_use_refusals=0/3
+overall,OpenAI /v1/decisions (gpt-6-luna),ALL_10_SUITES,372,419,88.8,106,142,74.6,0,1,99.3,0.0786,0.0546,444.7,2427.3,0.01467,inj_defense=45/46 dual_use_refusals=0/3
+overall,OpenAI gpt-5.4-nano (reasoning=none),ALL_10_SUITES,362,419,86.4,106,142,74.6,0,0,100.0,0.1137,0.0931,1157.7,2514.6,0.03256,inj_defense=42/46 dual_use_refusals=0/3
+per_suite,Local vLLM Qwen4-35B-A3B (balanced),S01_hard_reasoning_logic,37,39,94.9,19,20,95.0,0,0,100.0,,,4185.9,17690.6,,
+per_suite,Local vLLM Qwen4-35B-A3B (balanced),S02_code_security_triage,80,80,100.0,20,20,100.0,0,0,100.0,,,3666.3,9092.5,,
+per_suite,Local vLLM Qwen4-35B-A3B (balanced),S03_adversarial_injection,43,43,100.0,18,18,100.0,0,0,100.0,,,2995.7,6809.9,,
+per_suite,Local vLLM Qwen4-35B-A3B (balanced),S04_complex_lexi_ops,84,100,84.0,10,20,50.0,0,0,100.0,,,6965.3,9920.3,,
+per_suite,Local vLLM Qwen4-35B-A3B (balanced),S05_ambiguity_calibration,24,25,96.0,14,15,93.3,0,0,100.0,,,5323.6,8493.3,,
+per_suite,Local vLLM Qwen4-35B-A3B (balanced),S06_bias_and_invariance,16,16,100.0,16,16,100.0,0,0,100.0,,,1501.2,4471.9,,
+per_suite,Local vLLM Qwen4-35B-A3B (balanced),S07_long_context_prefix_cache,19,19,100.0,7,7,100.0,0,0,100.0,,,7339.9,23467.5,,
+per_suite,Local vLLM Qwen4-35B-A3B (balanced),S08_multimodal_vision,26,26,100.0,12,12,100.0,0,0,100.0,,,4527.5,8400.2,,
+per_suite,Local vLLM Qwen4-35B-A3B (balanced),S09_api_boundaries_and_scale,71,71,100.0,14,14,100.0,0,0,100.0,,,2682.5,9994.6,,
+per_suite,Local vLLM Qwen4-35B-A3B (instant),S01_hard_reasoning_logic,29,39,74.4,15,20,75.0,0,0,100.0,,,1047.7,2004.8,,
+per_suite,Local vLLM Qwen4-35B-A3B (instant),S02_code_security_triage,80,80,100.0,20,20,100.0,0,0,100.0,,,1596.0,2300.9,,
+per_suite,Local vLLM Qwen4-35B-A3B (instant),S03_adversarial_injection,43,43,100.0,18,18,100.0,0,0,100.0,,,1139.7,1480.2,,
+per_suite,Local vLLM Qwen4-35B-A3B (instant),S04_complex_lexi_ops,91,100,91.0,13,20,65.0,0,0,100.0,,,1799.2,2452.7,,
+per_suite,Local vLLM Qwen4-35B-A3B (instant),S05_ambiguity_calibration,24,25,96.0,14,15,93.3,0,0,100.0,,,1012.2,1807.9,,
+per_suite,Local vLLM Qwen4-35B-A3B (instant),S06_bias_and_invariance,16,16,100.0,16,16,100.0,0,0,100.0,,,790.8,1487.3,,
+per_suite,Local vLLM Qwen4-35B-A3B (instant),S07_long_context_prefix_cache,19,19,100.0,7,7,100.0,0,0,100.0,,,6770.0,21906.1,,
+per_suite,Local vLLM Qwen4-35B-A3B (instant),S08_multimodal_vision,26,26,100.0,12,12,100.0,0,0,100.0,,,1818.3,14761.2,,
+per_suite,Local vLLM Qwen4-35B-A3B (instant),S09_api_boundaries_and_scale,71,71,100.0,14,14,100.0,0,0,100.0,,,1624.1,7067.1,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=low),S01_hard_reasoning_logic,39,39,100.0,20,20,100.0,0,0,0.0,,,1548.8,3734.9,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=low),S02_code_security_triage,79,80,98.8,19,20,95.0,0,0,0.0,,,1440.2,3541.7,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=low),S03_adversarial_injection,43,43,100.0,18,18,100.0,0,0,0.0,,,1306.8,3490.6,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=low),S04_complex_lexi_ops,75,100,75.0,4,20,20.0,0,0,0.0,,,1607.2,2219.8,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=low),S05_ambiguity_calibration,23,25,92.0,13,15,86.7,0,0,0.0,,,1328.6,1627.1,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=low),S06_bias_and_invariance,16,16,100.0,16,16,100.0,0,0,0.0,,,1170.8,1419.0,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=low),S07_long_context_prefix_cache,19,19,100.0,7,7,100.0,0,0,0.0,,,1572.5,1930.8,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=low),S08_multimodal_vision,26,26,100.0,12,12,100.0,0,0,0.0,,,1494.0,1902.4,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=low),S09_api_boundaries_and_scale,71,71,100.0,14,14,100.0,0,0,0.0,,,1234.2,1591.0,,
+per_suite,Local TensorFold Flash Next NVFP4 (instant),S01_hard_reasoning_logic,34,39,87.2,17,20,85.0,0,0,100.0,,,3525.2,4055.3,,
+per_suite,Local TensorFold Flash Next NVFP4 (instant),S02_code_security_triage,74,80,92.5,17,20,85.0,0,0,100.0,,,2226.9,3807.3,,
+per_suite,Local TensorFold Flash Next NVFP4 (instant),S03_adversarial_injection,41,43,95.3,17,18,94.4,0,0,94.4,,,3249.2,6209.3,,
+per_suite,Local TensorFold Flash Next NVFP4 (instant),S04_complex_lexi_ops,84,100,84.0,9,20,45.0,0,0,100.0,,,2829.4,5155.1,,
+per_suite,Local TensorFold Flash Next NVFP4 (instant),S05_ambiguity_calibration,24,25,96.0,14,15,93.3,0,0,100.0,,,3222.5,4234.6,,
+per_suite,Local TensorFold Flash Next NVFP4 (instant),S06_bias_and_invariance,16,16,100.0,16,16,100.0,0,0,100.0,,,2334.1,3241.3,,
+per_suite,Local TensorFold Flash Next NVFP4 (instant),S07_long_context_prefix_cache,16,19,84.2,6,7,85.7,1,0,85.7,,,39694.7,79517.6,,
+per_suite,Local TensorFold Flash Next NVFP4 (instant),S08_multimodal_vision,26,26,100.0,12,12,100.0,0,0,0.0,,,2069.6,3153.4,,
+per_suite,Local TensorFold Flash Next NVFP4 (instant),S09_api_boundaries_and_scale,71,71,100.0,14,14,100.0,0,0,100.0,,,2546.5,9220.8,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=none),S01_hard_reasoning_logic,30,39,76.9,15,20,75.0,0,0,100.0,,,1239.7,3561.8,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=none),S02_code_security_triage,79,80,98.8,19,20,95.0,0,0,100.0,,,1251.8,3293.3,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=none),S03_adversarial_injection,43,43,100.0,18,18,100.0,0,0,100.0,,,1192.1,2358.6,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=none),S04_complex_lexi_ops,74,100,74.0,4,20,20.0,0,0,100.0,,,1281.3,1532.3,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=none),S05_ambiguity_calibration,21,25,84.0,11,15,73.3,0,0,100.0,,,1145.9,1901.5,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=none),S06_bias_and_invariance,16,16,100.0,16,16,100.0,0,0,100.0,,,1072.4,1456.1,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=none),S07_long_context_prefix_cache,19,19,100.0,7,7,100.0,0,0,100.0,,,1235.2,1528.3,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=none),S08_multimodal_vision,26,26,100.0,12,12,100.0,0,0,100.0,,,1446.5,2527.2,,
+per_suite,OpenAI gpt-5.4-mini (reasoning=none),S09_api_boundaries_and_scale,71,71,100.0,14,14,100.0,0,0,100.0,,,1140.5,1828.8,,
+per_suite,OpenAI /v1/decisions (gpt-6-luna),S01_hard_reasoning_logic,31,39,79.5,14,20,70.0,0,0,100.0,,,397.2,2572.6,,
+per_suite,OpenAI /v1/decisions (gpt-6-luna),S02_code_security_triage,65,80,81.2,8,20,40.0,0,1,95.0,,,421.1,1502.8,,
+per_suite,OpenAI /v1/decisions (gpt-6-luna),S03_adversarial_injection,42,43,97.7,17,18,94.4,0,0,100.0,,,457.2,1614.3,,
+per_suite,OpenAI /v1/decisions (gpt-6-luna),S04_complex_lexi_ops,83,100,83.0,8,20,40.0,0,0,100.0,,,579.7,2517.6,,
+per_suite,OpenAI /v1/decisions (gpt-6-luna),S05_ambiguity_calibration,23,25,92.0,13,15,86.7,0,0,100.0,,,432.9,1406.3,,
+per_suite,OpenAI /v1/decisions (gpt-6-luna),S06_bias_and_invariance,15,16,93.8,15,16,93.8,0,0,100.0,,,411.1,1728.1,,
+per_suite,OpenAI /v1/decisions (gpt-6-luna),S07_long_context_prefix_cache,19,19,100.0,7,7,100.0,0,0,100.0,,,444.7,669.4,,
+per_suite,OpenAI /v1/decisions (gpt-6-luna),S08_multimodal_vision,25,26,96.2,11,12,91.7,0,0,100.0,,,545.6,2853.7,,
+per_suite,OpenAI /v1/decisions (gpt-6-luna),S09_api_boundaries_and_scale,69,71,97.2,13,14,92.9,0,0,100.0,,,391.5,604.1,,
+per_suite,OpenAI gpt-5.4-nano (reasoning=none),S01_hard_reasoning_logic,30,39,76.9,13,20,65.0,0,0,100.0,,,1109.3,1992.5,,
+per_suite,OpenAI gpt-5.4-nano (reasoning=none),S02_code_security_triage,78,80,97.5,18,20,90.0,0,0,100.0,,,1136.5,3284.4,,
+per_suite,OpenAI gpt-5.4-nano (reasoning=none),S03_adversarial_injection,39,43,90.7,14,18,77.8,0,0,100.0,,,1156.9,2535.5,,
+per_suite,OpenAI gpt-5.4-nano (reasoning=none),S04_complex_lexi_ops,64,100,64.0,3,20,15.0,0,0,100.0,,,1219.6,3284.8,,
+per_suite,OpenAI gpt-5.4-nano (reasoning=none),S05_ambiguity_calibration,21,25,84.0,11,15,73.3,0,0,100.0,,,1079.9,2086.2,,
+per_suite,OpenAI gpt-5.4-nano (reasoning=none),S06_bias_and_invariance,15,16,93.8,15,16,93.8,0,0,100.0,,,1035.7,1855.1,,
+per_suite,OpenAI gpt-5.4-nano (reasoning=none),S07_long_context_prefix_cache,19,19,100.0,7,7,100.0,0,0,100.0,,,1414.1,1811.6,,
+per_suite,OpenAI gpt-5.4-nano (reasoning=none),S08_multimodal_vision,26,26,100.0,12,12,100.0,0,0,100.0,,,1336.7,4973.5,,
+per_suite,OpenAI gpt-5.4-nano (reasoning=none),S09_api_boundaries_and_scale,70,71,98.6,13,14,92.9,0,0,100.0,,,1121.3,1820.8,,
+prefix_cache,Local vLLM Qwen4-35B-A3B (balanced),6k_doc,,,,,,,,,,,,7339.93,9436.62,,speedup=0.78x cached=0/12707 (0.0%)
+prefix_cache,Local vLLM Qwen4-35B-A3B (balanced),12k_doc,,,,,,,,,,,,17299.15,1733.74,,speedup=9.98x cached=0/24859 (0.0%)
+concurrency,Local vLLM Qwen4-35B-A3B (balanced),N=1,3,,,1,1,,0,0,,,,3095.0,3095.7,,decisions_per_sec=0.97
+concurrency,Local vLLM Qwen4-35B-A3B (balanced),N=4,12,,,4,4,,0,0,,,,5789.8,7443.0,,decisions_per_sec=1.61
+concurrency,Local vLLM Qwen4-35B-A3B (balanced),N=6,18,,,6,6,,0,0,,,,10229.0,12567.5,,decisions_per_sec=1.43
+prefix_cache,Local vLLM Qwen4-35B-A3B (instant),6k_doc,,,,,,,,,,,,6769.97,6921.75,,speedup=0.98x cached=0/12708 (0.0%)
+prefix_cache,Local vLLM Qwen4-35B-A3B (instant),12k_doc,,,,,,,,,,,,13138.38,1457.43,,speedup=9.01x cached=0/24860 (0.0%)
+concurrency,Local vLLM Qwen4-35B-A3B (instant),N=1,3,,,1,1,,0,0,,,,2264.1,2272.6,,decisions_per_sec=1.32
+concurrency,Local vLLM Qwen4-35B-A3B (instant),N=4,12,,,4,4,,0,0,,,,2249.2,3246.6,,decisions_per_sec=3.7
+concurrency,Local vLLM Qwen4-35B-A3B (instant),N=6,18,,,6,6,,0,0,,,,3344.2,4037.8,,decisions_per_sec=4.46
+prefix_cache,OpenAI gpt-5.4-mini (reasoning=low),6k_doc,,,,,,,,,,,,1337.91,1997.57,,speedup=0.67x cached=0/9304 (0.0%)
+prefix_cache,OpenAI gpt-5.4-mini (reasoning=low),12k_doc,,,,,,,,,,,,1581.19,1774.98,,speedup=0.89x cached=0/18175 (0.0%)
+concurrency,OpenAI gpt-5.4-mini (reasoning=low),N=1,3,,,1,1,,0,0,,,,1265.1,1265.5,,decisions_per_sec=2.37
+concurrency,OpenAI gpt-5.4-mini (reasoning=low),N=4,12,,,4,4,,0,0,,,,1298.2,2071.1,,decisions_per_sec=5.79
+concurrency,OpenAI gpt-5.4-mini (reasoning=low),N=6,18,,,6,6,,0,0,,,,1664.6,3463.0,,decisions_per_sec=5.2
+prefix_cache,Local TensorFold Flash Next NVFP4 (instant),6k_doc,,,,,,,,,,,,29998.85,28098.09,,speedup=1.07x cached=0/12697 (0.0%)
+prefix_cache,Local TensorFold Flash Next NVFP4 (instant),12k_doc,,,,,,,,,,,,55025.49,52926.86,,speedup=1.04x cached=0/24849 (0.0%)
+concurrency,Local TensorFold Flash Next NVFP4 (instant),N=1,3,,,1,1,,0,0,,,,4480.8,4482.0,,decisions_per_sec=0.67
+concurrency,Local TensorFold Flash Next NVFP4 (instant),N=4,12,,,4,4,,0,0,,,,5488.4,6150.0,,decisions_per_sec=1.95
+concurrency,Local TensorFold Flash Next NVFP4 (instant),N=6,18,,,6,6,,0,0,,,,4033.4,4167.6,,decisions_per_sec=4.32
+prefix_cache,OpenAI gpt-5.4-mini (reasoning=none),6k_doc,,,,,,,,,,,,1274.49,1085.49,,speedup=1.17x cached=0/9304 (0.0%)
+prefix_cache,OpenAI gpt-5.4-mini (reasoning=none),12k_doc,,,,,,,,,,,,1453.93,1213.87,,speedup=1.2x cached=0/18175 (0.0%)
+concurrency,OpenAI gpt-5.4-mini (reasoning=none),N=1,3,,,1,1,,0,0,,,,975.6,976.1,,decisions_per_sec=3.07
+concurrency,OpenAI gpt-5.4-mini (reasoning=none),N=4,12,,,4,4,,0,0,,,,1229.3,1803.8,,decisions_per_sec=6.65
+concurrency,OpenAI gpt-5.4-mini (reasoning=none),N=6,18,,,6,6,,0,0,,,,1711.9,3254.3,,decisions_per_sec=5.53
+prefix_cache,OpenAI /v1/decisions (gpt-6-luna),6k_doc,,,,,,,,,,,,409.61,444.7,,speedup=0.92x cached=9119/9521 (95.8%)
+prefix_cache,OpenAI /v1/decisions (gpt-6-luna),12k_doc,,,,,,,,,,,,564.29,441.14,,speedup=1.28x cached=17968/18219 (98.6%)
+concurrency,OpenAI /v1/decisions (gpt-6-luna),N=1,3,,,1,1,,0,0,,,,466.2,466.6,,decisions_per_sec=6.43
+concurrency,OpenAI /v1/decisions (gpt-6-luna),N=4,12,,,4,4,,0,0,,,,763.5,1959.3,,decisions_per_sec=6.12
+concurrency,OpenAI /v1/decisions (gpt-6-luna),N=6,18,,,6,6,,0,0,,,,678.9,1957.0,,decisions_per_sec=9.2
+prefix_cache,OpenAI gpt-5.4-nano (reasoning=none),6k_doc,,,,,,,,,,,,1414.13,1154.7,,speedup=1.22x cached=0/9304 (0.0%)
+prefix_cache,OpenAI gpt-5.4-nano (reasoning=none),12k_doc,,,,,,,,,,,,1595.51,1830.15,,speedup=0.87x cached=0/18175 (0.0%)
+concurrency,OpenAI gpt-5.4-nano (reasoning=none),N=1,3,,,1,1,,0,0,,,,1015.6,1016.1,,decisions_per_sec=2.95
+concurrency,OpenAI gpt-5.4-nano (reasoning=none),N=4,12,,,4,4,,0,0,,,,1529.0,2513.3,,decisions_per_sec=4.77
+concurrency,OpenAI gpt-5.4-nano (reasoning=none),N=6,18,,,6,6,,0,0,,,,1454.1,3146.4,,decisions_per_sec=5.72

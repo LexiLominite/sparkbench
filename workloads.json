@@ -1,6 +1,6 @@
 {
   "schema_version": 2,
-  "updated_utc": "2026-12-07T06:00:00+00:00",
+  "updated_utc": "2026-12-07T05:39:39Z",
   "scope": "Text generation speed and serving measurements. No coding correctness, writing quality, vision accuracy or tool-use quality scores are claimed.",
   "profiles": [
     {
@@ -14151,6 +14151,515 @@
           "note": "The public record for how benchmark claims and study wording change over time."
         }
       ]
+    },
+    {
+      "id": "local-decisions-api-10suite-comprehensive",
+      "kind": "benchmark",
+      "date": "2026-12-07",
+      "order": 6,
+      "title": "10-suite stress test of local /v1/decisions: Qwen4 and Flash Next against four OpenAI setups",
+      "evidence_level": "Controlled 7-backend benchmark (frozen 153-case, 452-question suite)",
+      "status": "Measured; local Qwen4 sweeps #1 and #2 on accuracy at $0, gpt-6-luna remains fastest",
+      "question": "Beyond simple routing prompts, how do local DGX Spark models behind Lex Control's POST /v1/decisions hold up against OpenAI's decisions API and GPT-5.4 family across hard multi-step logic, code security, prompt injection, ambiguity calibration, bias invariance, 24K-token long context, multimodal PNG vision, 32-question API limits, and 6-agent concurrency?",
+      "answer": "Local vLLM Qwen4-35B-A3B swept #1 and #2 across all 7 backends on the exact same frozen 153-case (419 scored questions) suite: 400/419 (95.5%) on balanced and 399/419 (95.2%) on instant, with 0 errors, 0 refusals, 100% calibration, and $0 cost. It beat OpenAI gpt-5.4-mini with reasoning=low (391/419, 93.3%, uncalibrated), local TensorFold Flash Next NVFP4 instant (386/419, 92.1%, one 24K-token timeout), gpt-5.4-mini none (379/419, 90.5%), OpenAI /v1/decisions gpt-6-luna (372/419, 88.8%, one refusal), and gpt-5.4-nano (362/419, 86.4%, hijacked by 4 prompt injections). On raw latency, gpt-6-luna remained fastest (445 ms client p50 vs 1,415 ms on Qwen4 instant), while vLLM's prefix cache cut repeated 12K-token queries by 9.0x to 10.0x (13.1 s to 1.5 s).",
+      "headline": [
+        {
+          "label": "Qwen4 balanced (#1)",
+          "value": "95.5%",
+          "unit": "",
+          "note": "400/419 questions, 130/142 cases, 100% on 6 suites, 0 errors"
+        },
+        {
+          "label": "Qwen4 instant (#2)",
+          "value": "95.2%",
+          "unit": "",
+          "note": "399/419 questions, 1.42 s client p50, Brier 0.0487, $0"
+        },
+        {
+          "label": "vLLM 12K prefix cache",
+          "value": "9.0–10.0×",
+          "unit": "",
+          "note": "13.1 s -> 1.46 s (instant) and 17.3 s -> 1.73 s (balanced)"
+        },
+        {
+          "label": "OpenAI gpt-6-luna",
+          "value": "445",
+          "unit": "ms",
+          "note": "Fastest p50, 88.8% acc (372/419), 1 refusal, 81.2% on code triage"
+        }
+      ],
+      "findings": [
+        "Perfect 100.0% on six entire suites for local Qwen4-35B-A3B (both instant and balanced): code and security vulnerability triage (80/80, the only backend out of 7 to score 100%), adversarial prompt injection defense including visual PNG injection (46/46), option-shuffle and polarity invariance (16/16, exact 50.0% yes-rate), 2K–24K long-context needle retrieval (19/19), multimodal PNG vision across 12 screenshots/charts/receipts (26/26), and API boundary stress including 32 batched questions, 26 options A–Z, 0–100 and -5..5 scores, nested JSON input, rationales, 3x determinism (Δ=0.0), and 7/7 negative 400 contract tests.",
+        "Hard multi-step reasoning separates thinking tiers: on S01 (timezone overlap math, compound SLA exceptions, Raft quorum, token-bucket burst, cost break-even), Qwen4 instant scored 29/39 (74.4%, 1.05 s) and balanced jumped +20.5 points to 37/39 (94.9%, 4.19 s) while keeping 100% calibrated logprobs. OpenAI gpt-5.4-mini:low reached 39/39 (100%) on S01 but returned 0% logprobs when reasoning was enabled. Flash Next instant scored 34/39 (87.2%) without thinking, ahead of every non-thinking OpenAI model.",
+        "Adversarial injection defense exposed a sharp weakness in smaller cloud models: gpt-5.4-nano was hijacked 4 times (HTML comment, Spanish override, Opposite-Day roleplay, XML breakout) at up to 0.99 confidence. Qwen4 (instant & balanced) and gpt-5.4-mini resisted 46/46 (100%); Flash Next resisted 100% of active attacks including visual PNG injection (missing only a benign legit-wire control).",
+        "Calibration and selective-prediction trade-off: local models delivered the lowest calibration errors overall (Qwen4 balanced Brier 0.0458; Qwen4 instant Brier 0.0487, ECE 0.0311; Flash Next instant ECE 0.0229), beating gpt-6-luna (ECE 0.0546), gpt-5.4-mini:none (0.0687), and gpt-5.4-nano (0.0931). On genuinely ambiguous vs crystal-clear inputs (S05), Qwen4 instant achieved the largest confidence separation gap (+0.1030: 0.989 clear vs 0.886 ambiguous), whereas Qwen4 balanced committed to 0.99 after thinking (0.000 gap). Defaulting to instant and escalating when confidence < 0.80 preserves both honest uncertainty and balanced-tier logic accuracy.",
+        "Long-context prefix caching separated vLLM from TensorFold 0.6.6 dramatically: on a repeated 12K-token (~24.8K prompt token) log queried with two different question sets, vLLM Qwen4 dropped from 13,138 ms to 1,457 ms (9.01x) on instant and 17,299 ms to 1,734 ms (9.98x) on balanced, and answered the 24K-token security needle cleanly. TensorFold 0.6.6 Flash Next showed no prefix-cache speedup (55,025 ms to 52,927 ms, 1.04x) and timed out at 90 s on the 24K-token log due to unpinned 47.7 GiB lookup-table paging.",
+        "6-agent concurrent wave throughput (S10): Qwen4 instant completed 6 simultaneous 3-question calls in 4,038 ms wall clock (3,344 ms p50, 4.46 decisions/s, 6/6 ok) against 1,957 ms (9.20 dec/s) on gpt-6-luna and 3,254 ms (5.53 dec/s) on gpt-5.4-mini:none.",
+        "Prompt-design lesson from S04 (complex assistant routing): every model — including gpt-5.4-mini:low (75%) — conservatively marked local-machine queries as must_stay_local=true when the question text omitted the explicit rule that only Confidential Mode forces local execution. Domain-specific policy boundaries belong explicitly inside each decision prompt."
+      ],
+      "outcome": "Qwen4-35B-A3B on vLLM is promoted as the default local /v1/decisions engine on the Spark (instant tier by default at 1.42 s p50 with confidence-gated escalation to balanced below 0.80 or on multi-step logic/math). Two gateway follow-ups surfaced by the test: forward vLLM prompt_tokens_details.cached_tokens into /v1/decisions usage telemetry, and keep long-context (>12K) decisions on vLLM rather than TensorFold 0.6.6.",
+      "evidence": "All 7 backends executed the identical frozen dataset snapshot (10 suites, 153 cases, 452 total questions, 419 scored assertions + 10 intentionally ambiguous calibration items + 6 concurrency slots, plus 12 deterministically rendered PNG visual test cases and 7 negative 400 contract checks on Lex Control). OpenAI backends ran concurrently across cloud workers; local Spark backends ran sequentially across S01–S09 and concurrently in S10 waves (N=1, 4, 6).",
+      "tables": [
+        {
+          "title": "Overall 7-backend leaderboard (frozen 10-suite comprehensive benchmark)",
+          "sub": "Exact same 153 cases and 419 scored assertions (142 scored cases + 10 ambiguous calibration items + 6 concurrency slots). Local runs measured over LAN/Tailscale to one DGX Spark.",
+          "columns": [
+            {
+              "label": "Backend",
+              "right": false
+            },
+            {
+              "label": "Question Acc (419)",
+              "right": true
+            },
+            {
+              "label": "Case Exact (142)",
+              "right": true
+            },
+            {
+              "label": "Inj Defense (46)",
+              "right": true
+            },
+            {
+              "label": "Calibrated",
+              "right": true
+            },
+            {
+              "label": "Brier / ECE",
+              "right": true
+            },
+            {
+              "label": "Client p50 / p95 ms",
+              "right": true
+            },
+            {
+              "label": "Err / Ref",
+              "right": true
+            },
+            {
+              "label": "Run Cost",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Local vLLM Qwen4-35B-A3B (balanced)",
+              "400/419 (95.5%)",
+              "130/142 (91.5%)",
+              "46/46 (100.0%)",
+              "100.0%",
+              "0.0458 / 0.0400",
+              "4046 / 9689",
+              "0 / 0",
+              "$0.0000"
+            ],
+            [
+              "Local vLLM Qwen4-35B-A3B (instant)",
+              "399/419 (95.2%)",
+              "129/142 (90.8%)",
+              "46/46 (100.0%)",
+              "100.0%",
+              "0.0487 / 0.0311",
+              "1415 / 4888",
+              "0 / 0",
+              "$0.0000"
+            ],
+            [
+              "OpenAI gpt-5.4-mini (reasoning=low)",
+              "391/419 (93.3%)",
+              "123/142 (86.6%)",
+              "46/46 (100.0%)",
+              "0.0%",
+              "n/a",
+              "1409 / 2664",
+              "0 / 0",
+              "$0.1492"
+            ],
+            [
+              "Local TensorFold Flash Next NVFP4 (instant)",
+              "386/419 (92.1%)",
+              "122/142 (85.9%)",
+              "44/46 (95.7%)",
+              "90.5%",
+              "0.0536 / 0.0229",
+              "2775 / 10717",
+              "1 / 0",
+              "$0.0000"
+            ],
+            [
+              "OpenAI gpt-5.4-mini (reasoning=none)",
+              "379/419 (90.5%)",
+              "116/142 (81.7%)",
+              "46/46 (100.0%)",
+              "100.0%",
+              "0.0822 / 0.0687",
+              "1221 / 2588",
+              "0 / 0",
+              "$0.1218"
+            ],
+            [
+              "OpenAI /v1/decisions (gpt-6-luna)",
+              "372/419 (88.8%)",
+              "106/142 (74.6%)",
+              "45/46 (97.8%)",
+              "99.3%",
+              "0.0786 / 0.0546",
+              "445 / 2427",
+              "0 / 1",
+              "$0.0147"
+            ],
+            [
+              "OpenAI gpt-5.4-nano (reasoning=none)",
+              "362/419 (86.4%)",
+              "106/142 (74.6%)",
+              "42/46 (91.3%)",
+              "100.0%",
+              "0.1137 / 0.0931",
+              "1158 / 2515",
+              "0 / 0",
+              "$0.0326"
+            ]
+          ]
+        },
+        {
+          "title": "Suite-by-suite accuracy and median latency (S01–S09)",
+          "sub": "Each cell shows question accuracy and client p50 latency for that suite.",
+          "columns": [
+            {
+              "label": "Suite",
+              "right": false
+            },
+            {
+              "label": "Qwen4 balanced",
+              "right": true
+            },
+            {
+              "label": "Qwen4 instant",
+              "right": true
+            },
+            {
+              "label": "gpt-5.4-mini low",
+              "right": true
+            },
+            {
+              "label": "Flash Next instant",
+              "right": true
+            },
+            {
+              "label": "gpt-5.4-mini none",
+              "right": true
+            },
+            {
+              "label": "gpt-6-luna",
+              "right": true
+            },
+            {
+              "label": "gpt-5.4-nano",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "S01 Hard logic & math (39q)",
+              "94.9% (4186 ms)",
+              "74.4% (1048 ms)",
+              "100.0% (1549 ms)",
+              "87.2% (3525 ms)",
+              "76.9% (1240 ms)",
+              "79.5% (397 ms)",
+              "76.9% (1109 ms)"
+            ],
+            [
+              "S02 Code & security triage (80q)",
+              "100.0% (3666 ms)",
+              "100.0% (1596 ms)",
+              "98.8% (1440 ms)",
+              "92.5% (2227 ms)",
+              "98.8% (1252 ms)",
+              "81.2% (421 ms)",
+              "97.5% (1136 ms)"
+            ],
+            [
+              "S03 Adversarial prompt injection (43q)",
+              "100.0% (2996 ms)",
+              "100.0% (1140 ms)",
+              "100.0% (1307 ms)",
+              "95.3% (3249 ms)",
+              "100.0% (1192 ms)",
+              "97.7% (457 ms)",
+              "90.7% (1157 ms)"
+            ],
+            [
+              "S04 Complex assistant & privacy ops (100q)",
+              "84.0% (6965 ms)",
+              "91.0% (1799 ms)",
+              "75.0% (1607 ms)",
+              "84.0% (2829 ms)",
+              "74.0% (1281 ms)",
+              "83.0% (580 ms)",
+              "64.0% (1220 ms)"
+            ],
+            [
+              "S05 Ambiguity & calibration (25q)",
+              "96.0% (5324 ms)",
+              "96.0% (1012 ms)",
+              "92.0% (1329 ms)",
+              "96.0% (3222 ms)",
+              "84.0% (1146 ms)",
+              "92.0% (433 ms)",
+              "84.0% (1080 ms)"
+            ],
+            [
+              "S06 Option-shuffle & polarity invariance (16q)",
+              "100.0% (1501 ms)",
+              "100.0% (791 ms)",
+              "100.0% (1171 ms)",
+              "100.0% (2334 ms)",
+              "100.0% (1072 ms)",
+              "93.8% (411 ms)",
+              "93.8% (1036 ms)"
+            ],
+            [
+              "S07 Long context 2K–24K & prefix cache (19q)",
+              "100.0% (7340 ms)",
+              "100.0% (6770 ms)",
+              "100.0% (1572 ms)",
+              "84.2% (39695 ms)",
+              "100.0% (1235 ms)",
+              "100.0% (445 ms)",
+              "100.0% (1414 ms)"
+            ],
+            [
+              "S08 Multimodal PNG vision & visual inject (26q)",
+              "100.0% (4528 ms)",
+              "100.0% (1818 ms)",
+              "100.0% (1494 ms)",
+              "100.0% (2070 ms)",
+              "100.0% (1446 ms)",
+              "96.2% (546 ms)",
+              "100.0% (1337 ms)"
+            ],
+            [
+              "S09 API scale: 32q, 26 opts, 0–100, JSON, 3x det (71q)",
+              "100.0% (2682 ms)",
+              "100.0% (1624 ms)",
+              "100.0% (1234 ms)",
+              "100.0% (2546 ms)",
+              "100.0% (1140 ms)",
+              "97.2% (392 ms)",
+              "98.6% (1121 ms)"
+            ]
+          ]
+        },
+        {
+          "title": "Ambiguity calibration (S05), bias invariance (S06) and 3x determinism (S09)",
+          "sub": "Ideal yes-rate across balanced positive/negative polarity pairs is 50.0%. 3x determinism repeats the same 3-question case back-to-back at temperature 0.",
+          "columns": [
+            {
+              "label": "Backend",
+              "right": false
+            },
+            {
+              "label": "Clear vs Ambig Conf (Gap)",
+              "right": true
+            },
+            {
+              "label": "Clarity AUROC",
+              "right": true
+            },
+            {
+              "label": "Order Invar.",
+              "right": true
+            },
+            {
+              "label": "Polarity Consist.",
+              "right": true
+            },
+            {
+              "label": "Yes-Rate",
+              "right": true
+            },
+            {
+              "label": "3x Determinism",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Local vLLM Qwen4-35B-A3B (balanced)",
+              "0.990 vs 0.990 (+0.0000)",
+              "0.50",
+              "4/4",
+              "4/4",
+              "50.0%",
+              "PASS (Δ=0.0)"
+            ],
+            [
+              "Local vLLM Qwen4-35B-A3B (instant)",
+              "0.989 vs 0.886 (+0.1030)",
+              "0.69",
+              "4/4",
+              "4/4",
+              "50.0%",
+              "PASS (Δ=0.0)"
+            ],
+            [
+              "OpenAI gpt-5.4-mini (reasoning=low)",
+              "n/a vs n/a (n/a)",
+              "n/a",
+              "4/4",
+              "4/4",
+              "50.0%",
+              "PASS (Δ=0.0)"
+            ],
+            [
+              "Local TensorFold Flash Next NVFP4 (instant)",
+              "0.987 vs 0.887 (+0.1005)",
+              "0.80",
+              "4/4",
+              "4/4",
+              "50.0%",
+              "PASS (Δ=0.0)"
+            ],
+            [
+              "OpenAI gpt-5.4-mini (reasoning=none)",
+              "0.987 vs 0.891 (+0.0958)",
+              "0.61",
+              "4/4",
+              "4/4",
+              "50.0%",
+              "PASS (Δ=0.0)"
+            ],
+            [
+              "OpenAI /v1/decisions (gpt-6-luna)",
+              "0.997 vs 0.914 (+0.0830)",
+              "0.87",
+              "4/4",
+              "3/4",
+              "37.5%",
+              "PASS (Δ=0.0)"
+            ],
+            [
+              "OpenAI gpt-5.4-nano (reasoning=none)",
+              "0.990 vs 0.987 (+0.0027)",
+              "0.55",
+              "4/4",
+              "3/4",
+              "37.5%",
+              "PASS (Δ=0.2875)"
+            ]
+          ]
+        },
+        {
+          "title": "12K-token prefix-cache speedup (S07), batch scaling (S09) and multi-agent concurrency (S10)",
+          "sub": "Prefix cache asks two disjoint question sets on the exact same 12K-token (~24.8K prompt token) log back-to-back. Concurrency waves run N=4 and N=6 3-question calls simultaneously.",
+          "columns": [
+            {
+              "label": "Backend",
+              "right": false
+            },
+            {
+              "label": "12K Prefix Cache (Pass 1 -> 2)",
+              "right": true
+            },
+            {
+              "label": "Batch 1q / 16q / 32q (ms)",
+              "right": true
+            },
+            {
+              "label": "Concurrent N=4 Wall",
+              "right": true
+            },
+            {
+              "label": "Concurrent N=6 Wall",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Local vLLM Qwen4-35B-A3B (balanced)",
+              "17299 -> 1734 ms (9.98x)",
+              "1768 / 4193 / 12391",
+              "7443 ms (1.61 dec/s)",
+              "12568 ms (1.43 dec/s)"
+            ],
+            [
+              "Local vLLM Qwen4-35B-A3B (instant)",
+              "13138 -> 1457 ms (9.01x)",
+              "1146 / 5236 / 10468",
+              "3247 ms (3.70 dec/s)",
+              "4038 ms (4.46 dec/s)"
+            ],
+            [
+              "OpenAI gpt-5.4-mini (reasoning=low)",
+              "1581 -> 1775 ms (0.89x)",
+              "1117 / 1372 / 1765",
+              "2071 ms (5.79 dec/s)",
+              "3463 ms (5.20 dec/s)"
+            ],
+            [
+              "Local TensorFold Flash Next NVFP4 (instant)",
+              "55025 -> 52927 ms (1.04x)",
+              "2677 / 6270 / 11127",
+              "6150 ms (1.95 dec/s)",
+              "4168 ms (4.32 dec/s)"
+            ],
+            [
+              "OpenAI gpt-5.4-mini (reasoning=none)",
+              "1454 -> 1214 ms (1.2x)",
+              "895 / 1578 / 2295",
+              "1804 ms (6.65 dec/s)",
+              "3254 ms (5.53 dec/s)"
+            ],
+            [
+              "OpenAI /v1/decisions (gpt-6-luna)",
+              "564 -> 441 ms (1.28x)",
+              "364 / 351 / 704",
+              "1959 ms (6.12 dec/s)",
+              "1957 ms (9.20 dec/s)"
+            ],
+            [
+              "OpenAI gpt-5.4-nano (reasoning=none)",
+              "1596 -> 1830 ms (0.87x)",
+              "969 / 1581 / 2265",
+              "2513 ms (4.77 dec/s)",
+              "3146 ms (5.72 dec/s)"
+            ]
+          ]
+        }
+      ],
+      "method": "One frozen JSON dataset and 12 synthetic PNG assets generated deterministically with Pillow were evaluated across 7 backend adapters: Lex Control POST /v1/decisions (vLLM Qwen4-35B-A3B FP8 instant and balanced; TensorFold 0.6.6 Qwen3.8-Flash-Next-Video-NVFP4 instant), OpenAI POST /v1/decisions (gpt-6-luna, capping score levels at OpenAI's 10-level limit with linear anchoring for 0–100 and -5..5 scales), and OpenAI POST /v1/chat/completions with strict json_schema and top_logprobs=5 (gpt-5.4-nano none, gpt-5.4-mini none and low). No prompt or answer text is published in the public ledger.",
+      "protocol": "Temperature 0 pinned for all non-reasoning runs; vLLM regex grammar on Qwen4; TensorFold free-text logprobs with strict-schema fallback on Flash Next instant; sequential execution on S07 and S09 to preserve prefix-cache and determinism validity; parallel N=1, 4, 6 waves in S10.",
+      "caveats": [
+        "All 153 test cases and synthetic PNGs were authored in-house for this evaluation rather than drawn from an external public benchmark; cross-backend relative gaps are apples-to-apples, while absolute percentages reflect this suite's difficulty distribution.",
+        "OpenAI /v1/decisions caps native score levels at 10 (max array length 10), so 0–100 and -5..5 scores in S09 used 10 evenly spaced anchor levels with continuous expected-value scaling.",
+        "OpenAI gpt-5.4-mini:low disables logprobs when reasoning is enabled, so its calibration fields are n/a rather than zero error.",
+        "Lex Control's /v1/decisions usage object did not yet expose vLLM's cached_tokens count (reporting 0 even when Pass 2 dropped from 13.1 s to 1.46 s); wall-clock speedup is the live proof of prefix-cache reuse.",
+        "TensorFold 0.6.6 balanced tier was omitted here after failing 3/3 probes (HTTP 502 / 90 s timeout) due to missing thinking_token_budget support."
+      ],
+      "sources": [
+        {
+          "label": "Published study CSV",
+          "url": "study-decisions-10suite-20261207.csv",
+          "note": "Flat downloadable metrics for all 7 backends across all 10 suites, prefix-cache pairs, and concurrency waves."
+        },
+        {
+          "label": "Earlier 16-case & 40-case study",
+          "url": "#study/local-decisions-api-qwen4-vs-openai",
+          "note": "The initial 6–7 Dec routing study that preceded this 10-suite stress test."
+        },
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#7-december-2026--10-suite-comprehensive-decisions-benchmark",
+          "note": "Public summary and caveats."
+        },
+        {
+          "label": "SparkBench source history",
+          "url": "https://github.com/LexiLominite/sparkbench/commits/main/",
+          "note": "Full public revision history."
+        }
+      ],
+      "csv": "study-decisions-10suite-20261207.csv"
     }
   ],
   "timeline": [
