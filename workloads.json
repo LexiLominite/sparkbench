@@ -14687,6 +14687,401 @@
         }
       ],
       "csv": "study-decisions-10suite-20261207.csv"
+    },
+    {
+      "id": "universal-llm-reranker-api-20261208",
+      "kind": "benchmark",
+      "date": "2026-12-08",
+      "order": 7,
+      "title": "One loaded model, three APIs: a reranker built from whatever chat LLM is running",
+      "evidence_level": "6-suite benchmark, one live model",
+      "status": "Shipped 7 December, no extra weights",
+      "question": "The Spark runs one flagship chat model and no memory is left for a dedicated cross-encoder. Can that same loaded model rank passages well enough to serve every retrieval stack, and what is the right way for a gateway to ask it?",
+      "answer": "Yes, on this test set. Asked one document at a time for a single digit from 0 to 9, and scored by the expected value of that digit token's log-probabilities, the running Qwen3.8 Flash Next (NVFP4, TensorFold) ranked 24 graded queries at NDCG@5 0.9669 with the best document first every time, and gave pools where nothing was relevant a top score of only 0.0022 on average. A two-stage variant, one batched JSON screen and then digits on the top four, reached 0.9756 and was the only strategy above 0.93 on instruction-steered ranking. Lex Control now answers Cohere- and Jina-compatible POST /v1/rerank from whichever chat model is running, on the Spark or another machine, with the same weights that already serve chat and /v1/decisions.",
+      "headline": [
+        {
+          "label": "Two-stage hybrid",
+          "value": "0.9756",
+          "unit": "",
+          "note": "NDCG@5, MRR and P@1 1.0000; 0.9350 on instruction-aware"
+        },
+        {
+          "label": "Digit logprobs, E[d]/9",
+          "value": "0.9669",
+          "unit": "",
+          "note": "NDCG@5 with one call per document; fastest p50 at 2,304 ms"
+        },
+        {
+          "label": "All-irrelevant pools",
+          "value": "0.0019",
+          "unit": "",
+          "note": "hybrid mean max score; no strategy reached 0.50 in any pool"
+        },
+        {
+          "label": "Batch prompt tokens",
+          "value": "561",
+          "unit": "",
+          "note": "60% fewer than 1,406 for per-document digits, one engine call"
+        }
+      ],
+      "findings": [
+        "Why six suites and not one NDCG number. A personal assistant's retrieval fails in specific ways, so each suite isolates one: finding the exact technical note among lexical look-alikes (vault RAG); preferring the newer fact when an older note says the opposite (temporal memory); matching a request to the right tool description (tool routing); following a caller's ranking criterion, including the same query asked with two opposite instructions (instruction-aware); scoring everything near zero when nothing answers (abstention), because a reranker that always promotes something injects a confident wrong passage into the prompt; and keeping the same winner when the document order is reversed (long, noisy text with a position swap). The suites were written before any gateway code.",
+        "A digit beats yes/no. Asking for one digit 0–9 and taking E[d]/9 over the digits in top_logprobs scored NDCG@5 0.9669 against 0.9557 for P(yes), with the same perfect MRR and P@1, a lower abstention ceiling (0.0022 against 0.0077) and a lower p50 (2,304 ms against 3,266 ms). The likely reason: a binary answer saturates, so two relevant documents both land near P(yes) = 1, while ten grades leave room to order them.",
+        "Batching saves tokens, not time, and loses some precision. Scoring all 8–10 documents in one JSON object cut mean prompt tokens from 1,406 to 561 (60% fewer, since the system line and query are sent once) and used one inference slot instead of a wave of parallel calls. It was not faster for a single caller: 4,013 ms p50, the slowest, most likely because its 56 completion tokens decode one after another while pointwise calls emit about 2 each, in parallel (17 per rerank). And it was the only strategy to put a wrong document first: on instruction-aware ranking it fell to NDCG@5 0.8262 and P@1 0.80, while every other suite stayed at 0.9861 or above.",
+        "The hybrid fixes the batch weakness. Re-asking only the batch screen's top four as single digits lifted instruction-aware NDCG@5 to 0.9350, against 0.8876 for digits alone, 0.8696 for yes/no and 0.8262 for the batch, and gave the best overall 0.9756 with MRR and P@1 at 1.0000 and the lowest abstention ceiling (0.0019). The price is 64 mean completion tokens and a p50 of 3,481 ms.",
+        "Instruction-aware ranking was the hardest suite for every strategy (NDCG@5 0.8262 to 0.9350, against 0.9607 or higher everywhere else). All four strategies kept the same top document on all 4 reversed lists, scored the long and noisy suite at 1.0000, parsed every reply and produced log-probability scores for every rerank, and none scored any all-irrelevant pool at 0.50 or more.",
+        "How the gateway was built. POST /v1/rerank (also /v2/rerank and /rerank) takes the Cohere / Jina / vLLM contract, {query, documents, top_n, return_documents}, plus optional instruction, mode (auto, pointwise_score, pointwise_yesno, batch_score, hybrid), speed_tier (instant or balanced) and max_doc_chars, and returns results best first with relevance_score and a meta block naming the engine, machine, mode and whether the scores are calibrated. Every engine call goes through the gateway's own chat path with no tools: vLLM holds the reply to a regex ([0-9] or (yes|no)) and returns log-probabilities; TensorFold 0.6.6 only returns log-probabilities for plain text with thinking off, so it is asked plainly first and once more under a strict JSON schema if the reply does not parse; Ollama and other machines get a JSON schema for batches. Yes/no merges yes, y and true against no, n and false, ignoring case and spaces. A server that answers HTTP 400 naming logprobs is asked again without them, remembered, and its scores are marked uncalibrated.",
+        "A real bug the rerank work surfaced: the owner's chat thinking choice (\"medium → high\") was being applied to every chat-path call, including /v1/decisions on the instant tier, whose answer budget is a few tokens. Forced thinking used the budget and every instant decision came back 502 decision_unparseable. Decisions already carried fixed_sampling to keep temperature 0; a sibling flag, fixed_reasoning, now makes decisions and reranks keep their own speed tier's thinking. After the fix an instant decision returned in 645 ms, calibrated, and reranks in 1.38–1.89 s.",
+        "A real concurrency lesson: TensorFold serves 4 parallel slots, and four services (agent memory recall, personal-notes search, vector memory search, gateway search) now rerank against it alongside chat. Pointwise digits were fastest for one caller, but a 10- or 16-document rerank needs several waves of 4 calls and holds every slot while it runs. \"auto\" was changed to one wave of digits for up to 4 documents and a single batch call above that; all four consumers were then verified live, with spot latencies of 1,382–1,886 ms on the Spark. Callers that want the best instruction-aware ordering can still ask for hybrid.",
+        "One cascade for every caller, fast GPU first: a dedicated pooling reranker running on the Spark answers natively; else the running Spark chat model ranks; else a ready chat model on another machine (a remote LAN Ollama host answered qwen3-8b reranks in 3,804 ms warm, calibrated); else a configured reranker on another machine; else 503 model_not_loaded. Nothing is ever loaded for a rerank. In Lex Control, Decisions and Rerank are now Activity filters of their own, separate from Chat, and the Request Inspector shows each rerank's documents, mode, calibrated scores with relevance bars and ms per document."
+      ],
+      "outcome": "Shipped 7 December 2026: any running chat model answers /v1/rerank with calibrated scores and zero extra VRAM, \"auto\" chooses pointwise digits for up to 4 documents and one batch call above that, hybrid is available per request, and fixed_reasoning keeps decisions and reranks on their own speed tier. Agent memory recall, personal-notes hybrid search, vector memory search and gateway search all rerank through it. Open: re-run the six suites against the shipped prompts and on vLLM, and measure concurrent fleet latency for each mode directly.",
+      "evidence": [
+        {
+          "label": "Test set",
+          "value": "28 queries / 234 pairs",
+          "note": "6 suites: 24 graded queries (8–10 documents, grades 0–3), 4 all-irrelevant pools, 4 lists also run reversed"
+        },
+        {
+          "label": "Model under test",
+          "value": "1, no swaps",
+          "note": "Qwen3.8-Flash-Next-Video-NVFP4 on TensorFold, DGX Spark; the same weights serving chat at the time"
+        },
+        {
+          "label": "Best ranking / fastest p50",
+          "value": "0.9756 / 2,304 ms",
+          "note": "Two-stage hybrid NDCG@5; pointwise digits p50 per rerank"
+        },
+        {
+          "label": "Gateway tests",
+          "value": "35/35",
+          "note": "rerank unit and remote-engine tests after the concurrency change; 4,383 gateway Python tests in 243 files also passed"
+        }
+      ],
+      "tables": [
+        {
+          "title": "Four ways to make a chat model rank: overall results",
+          "sub": "Qwen3.8 Flash Next NVFP4 on TensorFold, thinking off, temperature 0, top_logprobs 10. Ranking metrics are means over 24 graded queries; abstention over 4 all-irrelevant pools; swap over 4 reversed lists. Latency and tokens are per rerank (one query and its 8–10 documents).",
+          "columns": [
+            {
+              "label": "Strategy",
+              "right": false
+            },
+            {
+              "label": "NDCG@5",
+              "right": true
+            },
+            {
+              "label": "MRR@10",
+              "right": true
+            },
+            {
+              "label": "P@1",
+              "right": true
+            },
+            {
+              "label": "Abstention max",
+              "right": true
+            },
+            {
+              "label": "FPR@0.50",
+              "right": true
+            },
+            {
+              "label": "Swap top-1",
+              "right": true
+            },
+            {
+              "label": "Parsed / calibrated",
+              "right": true
+            },
+            {
+              "label": "p50 / p95 ms",
+              "right": true
+            },
+            {
+              "label": "Prompt / completion tokens",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "S1 pointwise yes/no, P(yes)",
+              "0.9557",
+              "1.0000",
+              "1.0000",
+              "0.0077",
+              "0.00",
+              "1.00",
+              "100% / 100%",
+              "3,266 / 3,979",
+              "1,113 / 17"
+            ],
+            [
+              "S2 pointwise digit 0–9, E[d]/9",
+              "0.9669",
+              "1.0000",
+              "1.0000",
+              "0.0022",
+              "0.00",
+              "1.00",
+              "100% / 100%",
+              "2,304 / 3,985",
+              "1,406 / 17"
+            ],
+            [
+              "S3 batch JSON, one call",
+              "0.9588",
+              "0.9722",
+              "0.9583",
+              "0.0025",
+              "0.00",
+              "1.00",
+              "100% / 100%",
+              "4,013 / 4,579",
+              "561 / 56"
+            ],
+            [
+              "S4 two-stage hybrid (batch → top-4 digits)",
+              "0.9756",
+              "1.0000",
+              "1.0000",
+              "0.0019",
+              "0.00",
+              "1.00",
+              "100% / 100%",
+              "3,481 / 4,080",
+              "1,275 / 64"
+            ]
+          ],
+          "note": "Abstention max is the mean, over the 4 pools, of the highest score given to any document in a pool where none answers the query; FPR@0.50 is the share of those pools where any document reached 0.50."
+        },
+        {
+          "title": "Suite by suite: NDCG@5 and median latency",
+          "sub": "Each cell is NDCG@5 with the suite p50 per rerank. MRR@10 and P@1 were 1.0000 in every graded suite for every strategy except S3 on instruction-aware ranking (MRR 0.8667, P@1 0.80).",
+          "columns": [
+            {
+              "label": "Suite",
+              "right": false
+            },
+            {
+              "label": "S1 yes/no",
+              "right": true
+            },
+            {
+              "label": "S2 digit",
+              "right": true
+            },
+            {
+              "label": "S3 batch",
+              "right": true
+            },
+            {
+              "label": "S4 hybrid",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "Vault RAG (5 queries × 8 docs)",
+              "0.9877 (3,228 ms)",
+              "0.9789 (2,304 ms)",
+              "0.9949 (4,376 ms)",
+              "0.9789 (3,753 ms)"
+            ],
+            [
+              "Temporal / conflicting memory (5 × 8)",
+              "0.9694 (3,238 ms)",
+              "0.9828 (2,303 ms)",
+              "0.9951 (3,952 ms)",
+              "0.9934 (3,383 ms)"
+            ],
+            [
+              "Tool routing (5 × 10)",
+              "0.9607 (3,785 ms)",
+              "0.9919 (2,390 ms)",
+              "0.9861 (4,309 ms)",
+              "0.9758 (3,598 ms)"
+            ],
+            [
+              "Instruction-aware ranking (5 × 8)",
+              "0.8696 (3,181 ms)",
+              "0.8876 (2,089 ms)",
+              "0.8262 (4,020 ms)",
+              "0.9350 (3,061 ms)"
+            ],
+            [
+              "All-irrelevant abstention (4 pools × 8)",
+              "max 0.0077 · mean 0.0047 (3,267 ms)",
+              "max 0.0022 · mean 0.0014 (2,001 ms)",
+              "max 0.0025 · mean 0.0007 (3,266 ms)",
+              "max 0.0019 · mean 0.0008 (2,522 ms)"
+            ],
+            [
+              "Long / noisy + position swap (4 × 8)",
+              "1.0000 (2,604 ms)",
+              "1.0000 (3,954 ms)",
+              "1.0000 (2,782 ms)",
+              "1.0000 (3,612 ms)"
+            ]
+          ]
+        },
+        {
+          "title": "What mode \"auto\" picks in the shipped gateway",
+          "sub": "resolve_mode() in the gateway, after the live concurrency change. WORKERS = 4 pointwise calls at once per rerank; BATCH = 16 documents per batch call.",
+          "columns": [
+            {
+              "label": "Model the request lands on",
+              "right": false
+            },
+            {
+              "label": "Documents",
+              "right": false
+            },
+            {
+              "label": "Mode",
+              "right": false
+            },
+            {
+              "label": "Engine calls",
+              "right": false
+            }
+          ],
+          "rows": [
+            [
+              "Spark chat model on vLLM or TensorFold (continuous batching)",
+              "1–4",
+              "pointwise_score",
+              "one wave of ≤ 4 at once"
+            ],
+            [
+              "Spark chat model on vLLM or TensorFold",
+              "5 or more",
+              "batch_score",
+              "1 per 16 documents"
+            ],
+            [
+              "Ollama, or a chat model on another machine",
+              "any",
+              "batch_score",
+              "1 per 16 documents"
+            ],
+            [
+              "Any, with mode named explicitly",
+              "any",
+              "as asked",
+              "hybrid: batch, then digits on the best min(max(top_n, 4), 6)"
+            ]
+          ],
+          "note": "A running dedicated pooling reranker on the Spark is still asked first; the chat-model path only answers when none runs."
+        },
+        {
+          "title": "Live gateway spot checks after release (7 December)",
+          "sub": "Single requests through Lex Control after deployment, not a controlled benchmark.",
+          "columns": [
+            {
+              "label": "Call",
+              "right": false
+            },
+            {
+              "label": "Served by",
+              "right": false
+            },
+            {
+              "label": "Result",
+              "right": false
+            },
+            {
+              "label": "Latency",
+              "right": true
+            }
+          ],
+          "rows": [
+            [
+              "POST /v1/decisions, instant, auto",
+              "Spark TensorFold",
+              "HTTP 200, calibrated (0.99 and 0.9979)",
+              "645 ms"
+            ],
+            [
+              "POST /v1/rerank, auto and spark/rerank",
+              "Spark TensorFold (offline LAN reranker skipped)",
+              "HTTP 200, calibrated",
+              "1,382–1,886 ms"
+            ],
+            [
+              "POST /v1/rerank, mode hybrid + instruction",
+              "Spark TensorFold",
+              "HTTP 200, calibrated",
+              "2,779 ms"
+            ],
+            [
+              "POST /v1/rerank, model qwen3-8b",
+              "Remote LAN Ollama host",
+              "HTTP 200, batch_score, calibrated",
+              "3,804 ms warm"
+            ],
+            [
+              "Agent memory recall (rerank_hits)",
+              "Spark TensorFold",
+              "how: reranked, batch_score, calibrated",
+              "1,520 ms"
+            ],
+            [
+              "Personal-notes hybrid search (FTS + vector)",
+              "Spark TensorFold",
+              "rerank applied, top rerank_score 0.996, batch_score",
+              "1,886 ms"
+            ]
+          ]
+        }
+      ],
+      "method": "A standalone Python harness called the engine's OpenAI-compatible chat endpoint directly (no gateway) with four strategies. S1 asks each document for yes or no and scores P(yes) over the merged yes/no token variants. S2 asks each document for one digit 0–9 and scores E[d]/9 over the digits in top_logprobs. S3 lists every document as d1..dN and asks for one JSON object of digits; each value's score is E[d]/9 from the log-probabilities at that value's own token, with a strict-schema retry if the reply does not parse. S4 runs S3, then re-scores the top 4 with S2 and caps the rest below the best refined score. Pointwise strategies ran at most 4 calls at once. Documents were cut at 1,800 characters. NDCG@5 uses graded gains 2^g − 1; MRR@10 and P@1 count the highest-graded document. Query and document text is not published: the suites are built from the owner's own notes, memory and tool list.",
+      "protocol": [
+        "The six suites and their relevance grades were written and frozen before the gateway code: 5 vault RAG, 5 temporal-memory, 5 tool-routing and 5 instruction-aware queries, 4 all-irrelevant pools and 4 long or noisy lists.",
+        "One warm-up call, then every strategy ran every suite in order against the live TensorFold model; no model was loaded, unloaded or swapped.",
+        "Every call used temperature 0, thinking off (chat_template_kwargs enable_thinking false), logprobs on and top_logprobs 10.",
+        "The 4 long or noisy lists were each run a second time with the document order reversed; swap consistency counts whether the top document stayed the same.",
+        "Latency is wall time per rerank from the harness; tokens are the engine-reported usage summed over every call of a rerank.",
+        "After the benchmark, the gateway was built, released on the Spark, and checked live with single requests on the Spark model, a remote LAN Ollama model and the four consuming services."
+      ],
+      "caveats": [
+        "Small, author-built test set: 24 graded queries. A difference of about 0.01 NDCG@5 between strategies is a few rank swaps, not a statistically separated result.",
+        "One model on one engine. vLLM and Ollama paths ship in the gateway and were spot-checked live, but were not run through the six suites.",
+        "The harness prompts are not the shipped prompts. The gateway uses an anchored scale (0 unrelated, 3 same topic, 6 partly answers, 9 fully answers), refines min(max(top_n, 4), 6) documents in hybrid, and caps the tail just below the best refined score; the suites have not yet been re-run against it.",
+        "All latencies in the strategy tables were measured with a single caller. The auto-mode change for concurrent load was made from slot arithmetic and verified with live spot checks, not a controlled before-and-after concurrency run.",
+        "\"Calibrated\" means a score derived from the engine's token log-probabilities rather than the printed digit; no reliability curve, Brier score or ECE was computed for reranking.",
+        "No dedicated cross-encoder was run on these suites, so there is no head-to-head accuracy or latency figure. A small dedicated reranker remains the better choice when spare memory allows one; the gateway still prefers it when it runs.",
+        "Swap invariance was measured on top-1 only, over 4 lists per strategy."
+      ],
+      "sources": [
+        {
+          "label": "Published study CSV",
+          "url": "study-rerank-api-20261208.csv",
+          "note": "Overall and per-suite metrics for all four strategies, straight from the harness result file."
+        },
+        {
+          "label": "Calibrated decisions study",
+          "url": "#study/local-decisions-api-qwen4-vs-openai",
+          "note": "The /v1/decisions design this reranker reuses: constrained answers and log-probability confidence."
+        },
+        {
+          "label": "10-suite decisions benchmark",
+          "url": "#study/local-decisions-api-10suite-comprehensive",
+          "note": "The same evaluate-first approach applied to decisions across seven backends."
+        },
+        {
+          "label": "Study ledger",
+          "url": "STUDIES.md#8-december-2026--a-reranker-built-from-the-running-chat-model",
+          "note": "Public summary and limits."
+        },
+        {
+          "label": "SparkBench source history",
+          "url": "https://github.com/LexiLominite/sparkbench/commits/main/",
+          "note": "Full public revision history."
+        }
+      ],
+      "csv": "study-rerank-api-20261208.csv"
     }
   ],
   "timeline": [
@@ -14861,6 +15256,14 @@
       "study_id": "local-decisions-api-qwen4-vs-openai",
       "summary": "41/41 locally against 37/41 for gpt-6-luna; 1.75 s for 3 questions against 347 ms for 16.",
       "link": "#study/local-decisions-api-qwen4-vs-openai"
+    },
+    {
+      "date": "2026-12-08",
+      "title": "A reranker from the running chat model",
+      "id": "universal-llm-reranker-api-20261208",
+      "study_id": "universal-llm-reranker-api-20261208",
+      "summary": "Digit logprobs ranked at NDCG@5 0.9669 and a two-stage hybrid at 0.9756; /v1/rerank now runs on whichever chat model is loaded, no extra weights.",
+      "link": "#study/universal-llm-reranker-api-20261208"
     }
   ]
 }
