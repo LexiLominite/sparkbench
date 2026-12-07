@@ -14198,7 +14198,28 @@
         "Prompt-design lesson from S04 (complex assistant routing): every model — including gpt-5.4-mini:low (75%) — conservatively marked local-machine queries as must_stay_local=true when the question text omitted the explicit rule that only Confidential Mode forces local execution. Domain-specific policy boundaries belong explicitly inside each decision prompt."
       ],
       "outcome": "Qwen4-35B-A3B on vLLM is promoted as the default local /v1/decisions engine on the Spark (instant tier by default at 1.42 s p50 with confidence-gated escalation to balanced below 0.80 or on multi-step logic/math). Two gateway follow-ups surfaced by the test: forward vLLM prompt_tokens_details.cached_tokens into /v1/decisions usage telemetry, and keep long-context (>12K) decisions on vLLM rather than TensorFold 0.6.6.",
-      "evidence": "All 7 backends executed the identical frozen dataset snapshot (10 suites, 153 cases, 452 total questions, 419 scored assertions + 10 intentionally ambiguous calibration items + 6 concurrency slots, plus 12 deterministically rendered PNG visual test cases and 7 negative 400 contract checks on Lex Control). OpenAI backends ran concurrently across cloud workers; local Spark backends ran sequentially across S01–S09 and concurrently in S10 waves (N=1, 4, 6).",
+      "evidence": [
+        {
+          "label": "Dataset snapshot",
+          "value": "153 cases / 452 Qs",
+          "note": "Frozen 10-suite JSON + 12 deterministic Pillow PNGs; 419 scored assertions + 10 calibration items + 6 concurrency slots + 7 negative 400 checks"
+        },
+        {
+          "label": "Backends evaluated",
+          "value": "7",
+          "note": "3 local DGX Spark setups (vLLM Qwen4 instant/balanced, TensorFold Flash Next instant) vs 4 OpenAI setups (gpt-6-luna, gpt-5.4-mini low/none, gpt-5.4-nano)"
+        },
+        {
+          "label": "Local accuracy (#1 / #2)",
+          "value": "95.5% / 95.2%",
+          "note": "Qwen4-35B-A3B balanced (400/419) and instant (399/419); 0 errors, 0 refusals, 100% calibrated, $0.00 run cost"
+        },
+        {
+          "label": "Cache speedup / fastest p50",
+          "value": "9.0–10.0× / 445 ms",
+          "note": "vLLM 12K prefix cache cut 13.1 s → 1.46 s (instant) and 17.3 s → 1.73 s (balanced); OpenAI gpt-6-luna remained fastest p50 (445 ms) at 88.8%"
+        }
+      ],
       "tables": [
         {
           "title": "Overall 7-backend leaderboard (frozen 10-suite comprehensive benchmark)",
@@ -14629,7 +14650,13 @@
         }
       ],
       "method": "One frozen JSON dataset and 12 synthetic PNG assets generated deterministically with Pillow were evaluated across 7 backend adapters: Lex Control POST /v1/decisions (vLLM Qwen4-35B-A3B FP8 instant and balanced; TensorFold 0.6.6 Qwen3.8-Flash-Next-Video-NVFP4 instant), OpenAI POST /v1/decisions (gpt-6-luna, capping score levels at OpenAI's 10-level limit with linear anchoring for 0–100 and -5..5 scales), and OpenAI POST /v1/chat/completions with strict json_schema and top_logprobs=5 (gpt-5.4-nano none, gpt-5.4-mini none and low). No prompt or answer text is published in the public ledger.",
-      "protocol": "Temperature 0 pinned for all non-reasoning runs; vLLM regex grammar on Qwen4; TensorFold free-text logprobs with strict-schema fallback on Flash Next instant; sequential execution on S07 and S09 to preserve prefix-cache and determinism validity; parallel N=1, 4, 6 waves in S10.",
+      "protocol": [
+        "All 7 backends executed the identical frozen dataset snapshot (10 suites, 153 cases, 452 total questions, 419 scored assertions, 12 synthetic PNGs) plus 7 negative HTTP 400 contract checks on Lex Control.",
+        "Temperature 0 was pinned for all non-reasoning runs; OpenAI gpt-5.4-mini:low ran with reasoning_effort=low (which omits token logprobs).",
+        "Local vLLM Qwen4-35B-A3B FP8 used regex grammar with calibrated token logprobs; TensorFold 0.6.6 Qwen3.8-Flash-Next-NVFP4 instant used free-text logprobs with strict-schema fallback.",
+        "Suites S07 (2K–24K long context & 12K prefix cache) and S09 (API boundary stress & 3× determinism) executed strictly sequentially on every backend to preserve prefix-cache and determinism validity.",
+        "Suite S10 executed parallel N=1, N=4, and N=6 waves on each backend to measure multi-agent throughput and tail latency."
+      ],
       "caveats": [
         "All 153 test cases and synthetic PNGs were authored in-house for this evaluation rather than drawn from an external public benchmark; cross-backend relative gaps are apples-to-apples, while absolute percentages reflect this suite's difficulty distribution.",
         "OpenAI /v1/decisions caps native score levels at 10 (max array length 10), so 0–100 and -5..5 scores in S09 used 10 evenly spaced anchor levels with continuous expected-value scaling.",
