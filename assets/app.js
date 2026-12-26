@@ -985,19 +985,238 @@ function studyResult(option) {
     ${option.payload ? `<pre class="play-payload"><code>${esc(option.payload)}</code></pre>` : ''}<p class="play-note">${rich(option.note)}</p>`;
 }
 function studyPlay(s) {
-  const panel = (item, key, controls, option) => `<section class="study-play" data-study-panel="${key}" data-active="0" aria-labelledby="study-play-${key}">
+  const panel = (item, key, controls, bodyHTML, cls = '') => `<section class="study-play ${cls}" data-study-panel="${key}" data-active="0" aria-labelledby="study-play-${key}">
     <div class="study-play-heading"><h2 id="study-play-${key}">${esc(item.title)}</h2>${item.note ? `<p>${rich(item.note)}</p>` : ''}</div>
-    ${controls}<div class="play-result" id="study-result-${key}" aria-live="polite">${studyResult(option)}</div></section>`;
-  const d = s.diagram;
-  const diagram = d ? panel(d, 'diagram', diagramSVG(d) + (d.type === 'pipeline' ? diagramSVG(d, true) : ''), d.nodes[0]) : '';
+    ${controls}${bodyHTML}</section>`;
+
+  const raceHTML = (item, key) => {
+    const scenarios = item.scenarios || [];
+    const sc0 = scenarios[0];
+    if (!sc0) return '';
+    const tabs = scenarios.map((sc, j) => `<button type="button" data-race-scenario="${j}" aria-pressed="${j === 0}">${esc(sc.label)}</button>`).join('');
+    const speeds = [15, 30, 60].map(sp => `<button type="button" data-race-speed="${sp}" aria-pressed="${sp === (item.default_speed || 30)}">${sp}×</button>`).join('');
+    return `<section class="study-play study-play-full srace-card" data-study-race="${key}" aria-labelledby="study-play-${key}">
+      <div class="study-play-heading">
+        <div><h2 id="study-play-${key}">${esc(item.title)}</h2>${item.note ? `<p>${rich(item.note)}</p>` : ''}</div>
+        <div class="srace-transport">
+          <button type="button" class="primary srace-play-btn" data-race-toggle>⏸ Pause</button>
+          <button type="button" class="quiet" data-race-replay>↺ Replay</button>
+          <div class="segmented srace-speeds" role="group" aria-label="Playback speed">${speeds}</div>
+        </div>
+      </div>
+      <div class="srace-bar">
+        <div class="play-choices srace-scenarios" role="group" aria-label="Benchmark race">${tabs}</div>
+        <div class="srace-legend"><span><i class="srace-dot work"></i>Useful work</span><span><i class="srace-dot bloat"></i>Thinking bloat</span><span class="srace-clock tabular" data-race-clock>0 s</span></div>
+      </div>
+      <div class="srace-lanes" data-race-lanes></div>
+      <p class="srace-takeaway" data-race-takeaway aria-live="polite"></p>
+    </section>`;
+  };
+
+  const advisorHTML = (item, key) => {
+    const jobs = item.jobs || [];
+    if (!jobs.length) return '';
+    const btns = jobs.map((j, idx) => `<button type="button" data-advisor-job="${idx}" aria-pressed="${idx === 0}"><span class="adv-kicker">${esc(j.tag || '')}</span><strong>${esc(j.label)}</strong></button>`).join('');
+    return `<section class="study-play study-play-full advisor-wrap" data-study-advisor="${key}" aria-labelledby="study-play-${key}">
+      <div class="study-play-heading"><h2 id="study-play-${key}">${esc(item.title)}</h2>${item.note ? `<p>${rich(item.note)}</p>` : ''}</div>
+      <div class="advisor-jobs" role="group" aria-label="${esc(item.title)}">${btns}</div>
+      <div class="advisor-result" data-advisor-result aria-live="polite"></div>
+    </section>`;
+  };
+
+  const auditFlipHTML = (item, key) => {
+    const cases = item.cases || [];
+    if (!cases.length) return '';
+    const btns = cases.map((c, idx) => `<button type="button" data-audit-case="${idx}" aria-pressed="${idx === 0}">${esc(c.label)}</button>`).join('');
+    return `<section class="study-play study-play-full audit-wrap" data-study-audit="${key}" aria-labelledby="study-play-${key}">
+      <div class="study-play-heading">
+        <div><h2 id="study-play-${key}">${esc(item.title)}</h2>${item.note ? `<p>${rich(item.note)}</p>` : ''}</div>
+        <div class="segmented audit-mode" role="group" aria-label="Grading mode">
+          <button type="button" data-audit-mode="regex" aria-pressed="true">Auto-Regex Grader</button>
+          <button type="button" data-audit-mode="human" aria-pressed="false">Eye-Audited Truth</button>
+        </div>
+      </div>
+      <div class="play-choices" role="group" aria-label="Audited test cases">${btns}</div>
+      <div class="audit-stage" data-audit-stage aria-live="polite"></div>
+    </section>`;
+  };
+
   const widgets = (s.interactive || []).map((item, i) => {
+    if (item.type === 'playable_race') return raceHTML(item, i);
+    if (item.type === 'advisor') return advisorHTML(item, i);
+    if (item.type === 'audit_flip') return auditFlipHTML(item, i);
     const choices = item.options.map((o, j) => `<button type="button" data-study-choice="${j}" aria-pressed="${j === 0}" aria-controls="study-result-${i}">${esc(o.label)}</button>`).join('');
     const steps = item.type === 'walkthrough' || item.type === 'quiz_check';
-    return panel(item, i, `<div class="play-choices${steps ? ' walkthrough-choices' : ''}" role="group" aria-label="${esc(item.title)}">${choices}</div>`, item.options[0]);
+    return panel(item, i, `<div class="play-choices${steps ? ' walkthrough-choices' : ''}" role="group" aria-label="${esc(item.title)}">${choices}</div>`, `<div class="play-result" id="study-result-${i}" aria-live="polite">${studyResult(item.options[0])}</div>`);
   }).join('');
-  return diagram || widgets ? `<div class="study-playground">${diagram}${widgets}</div>` : '';
+
+  const d = s.diagram;
+  const diagram = d ? panel(d, 'diagram', diagramSVG(d) + (d.type === 'pipeline' ? diagramSVG(d, true) : ''), `<div class="play-result" id="study-result-diagram" aria-live="polite">${studyResult(d.nodes[0])}</div>`, s.interactive?.some(x => x.type === 'playable_race') ? '' : 'study-play-full') : '';
+  return diagram || widgets ? `<div class="study-playground">${widgets}${diagram}</div>` : '';
 }
+
+const StudyRace = {
+  timers: [],
+  stop() {
+    for (const st of this.timers) { if (st.raf) cancelAnimationFrame(st.raf); st.raf = 0; st.playing = false; }
+    this.timers = [];
+  },
+  mount(el, item) {
+    const scenarios = item.scenarios || [];
+    if (!scenarios.length) return;
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const st = { idx: 0, speed: item.default_speed || 30, elapsed: 0, playing: !reduced, last: 0, raf: 0 };
+    this.timers.push(st);
+    const lanesBox = $('[data-race-lanes]', el), clockEl = $('[data-race-clock]', el), noteEl = $('[data-race-takeaway]', el), playBtn = $('[data-race-toggle]', el);
+
+    const buildLanes = () => {
+      const sc = scenarios[st.idx];
+      const maxTime = Math.max(...sc.lanes.map(l => l.time_s));
+      lanesBox.innerHTML = sc.lanes.map((l, i) => `
+        <div class="srace-lane" data-srace-i="${i}">
+          <div class="srace-meta">
+            <div class="srace-title"><strong>${esc(l.model)}</strong>${l.tag ? `<span class="lane-role">${esc(l.tag)}</span>` : ''}</div>
+            <div class="srace-sub">${esc(l.sub || '')}</div>
+          </div>
+          <div class="srace-track-wrap">
+            <div class="srace-track" style="--target:${(l.time_s / maxTime * 100).toFixed(2)}%">
+              <span class="srace-fill work" data-work style="width:0%"></span>
+              <span class="srace-fill bloat" data-bloat style="width:0%"></span>
+            </div>
+            <div class="srace-status" data-status></div>
+          </div>
+        </div>`).join('');
+      noteEl.innerHTML = `<strong>What you're watching:</strong> ${rich(sc.takeaway || '')}`;
+      st.maxTime = maxTime;
+      st.elapsed = reduced ? maxTime : 0;
+      draw();
+    };
+
+    const draw = () => {
+      const sc = scenarios[st.idx];
+      const maxTime = st.maxTime || 1;
+      const cur = Math.min(st.elapsed, maxTime);
+      clockEl.textContent = `${fmtInt(Math.round(cur))} s / ${fmtInt(Math.round(maxTime))} s`;
+      sc.lanes.forEach((l, i) => {
+        const row = $(`[data-srace-i="${i}"]`, lanesBox);
+        if (!row) return;
+        const done = cur >= l.time_s;
+        const t = Math.min(cur, l.time_s);
+        const totalPct = (t / maxTime) * 100;
+        const bloatFrac = Math.max(0, Math.min(0.65, l.bloat_ratio || 0));
+        const workPct = totalPct * (1 - bloatFrac);
+        const bloatPct = totalPct * bloatFrac;
+        $('[data-work]', row).style.width = workPct.toFixed(2) + '%';
+        $('[data-bloat]', row).style.width = bloatPct.toFixed(2) + '%';
+        row.classList.toggle('is-done', done);
+        row.classList.toggle('is-warn', done && Boolean(l.warn));
+        const stEl = $('[data-status]', row);
+        if (done) stEl.innerHTML = `<b>${esc(l.finish_label || (fmtInt(Math.round(l.time_s)) + ' s'))}</b><span>${esc(l.score || '')}</span>`;
+        else stEl.innerHTML = `<b class="dim">${fmtInt(Math.round(t))} s</b><span>${Math.round((t / l.time_s) * 100)}% · ${esc(l.live_note || 'running…')}</span>`;
+      });
+      if (cur >= maxTime && st.playing) {
+        st.playing = false;
+        if (st.raf) cancelAnimationFrame(st.raf);
+        st.raf = 0;
+        playBtn.textContent = '▶ Replay';
+      }
+    };
+
+    const tick = now => {
+      if (!st.playing) { st.raf = 0; return; }
+      const dt = Math.min(0.1, (now - st.last) / 1000);
+      st.last = now;
+      st.elapsed += dt * st.speed;
+      draw();
+      if (st.playing) st.raf = requestAnimationFrame(tick);
+    };
+
+    const start = (fromZero = false) => {
+      if (fromZero || st.elapsed >= (st.maxTime || 1)) st.elapsed = 0;
+      st.playing = true;
+      playBtn.textContent = '⏸ Pause';
+      st.last = performance.now();
+      if (!st.raf) st.raf = requestAnimationFrame(tick);
+    };
+
+    const pause = () => {
+      st.playing = false;
+      if (st.raf) cancelAnimationFrame(st.raf);
+      st.raf = 0;
+      playBtn.textContent = st.elapsed >= (st.maxTime || 1) ? '▶ Replay' : '▶ Play';
+    };
+
+    playBtn.onclick = () => (st.playing ? pause() : start(false));
+    $('[data-race-replay]', el).onclick = () => start(true);
+    $$('[data-race-scenario]', el).forEach(b => b.onclick = () => {
+      st.idx = Number(b.dataset.raceScenario);
+      $$('[data-race-scenario]', el).forEach(x => x.setAttribute('aria-pressed', x === b));
+      buildLanes();
+      if (!reduced) start(true);
+    });
+    $$('[data-race-speed]', el).forEach(b => b.onclick = () => {
+      st.speed = Number(b.dataset.raceSpeed);
+      $$('[data-race-speed]', el).forEach(x => x.setAttribute('aria-pressed', x === b));
+    });
+
+    buildLanes();
+    if (!reduced) start(true);
+    else playBtn.textContent = '▶ Play';
+  },
+};
+
 function bindStudyPlay(s) {
+  StudyRace.stop();
+  $$('[data-study-race]').forEach(el => {
+    const item = s.interactive[Number(el.dataset.studyRace)];
+    if (item) StudyRace.mount(el, item);
+  });
+  $$('[data-study-advisor]').forEach(el => {
+    const item = s.interactive[Number(el.dataset.studyAdvisor)];
+    const out = $('[data-advisor-result]', el);
+    const show = idx => {
+      const j = item.jobs[idx];
+      if (!j) return;
+      $$('[data-advisor-job]', el).forEach((b, k) => b.setAttribute('aria-pressed', k === idx));
+      out.innerHTML = `<div class="advisor-winner">
+        <div><span class="kicker">Recommended Pick</span><h3>${esc(j.winner)}</h3><p class="advisor-hw">${esc(j.hardware)} · <code>${esc(j.effort)}</code></p></div>
+        <span class="advisor-badge">${esc(j.headline_stat)}</span>
+      </div>
+      ${studyMetrics(j.metrics)}
+      <div class="advisor-compare">
+        <div class="adv-box good"><strong>Why it wins</strong><p>${rich(j.why)}</p></div>
+        <div class="adv-box caveat"><strong>Why not the runner-up</strong><p>${rich(j.avoid)}</p></div>
+      </div>`;
+    };
+    $$('[data-advisor-job]', el).forEach(b => b.onclick = () => show(Number(b.dataset.advisorJob)));
+    show(0);
+  });
+  $$('[data-study-audit]').forEach(el => {
+    const item = s.interactive[Number(el.dataset.studyAudit)];
+    const out = $('[data-audit-stage]', el);
+    let idx = 0, mode = 'regex';
+    const renderFlip = () => {
+      const c = item.cases[idx];
+      if (!c) return;
+      const isHuman = mode === 'human';
+      const verdict = isHuman ? c.human_verdict : c.regex_verdict;
+      const ok = isHuman ? c.human_ok : c.regex_ok;
+      const why = isHuman ? c.human_why : c.regex_why;
+      $$('[data-audit-case]', el).forEach((b, k) => b.setAttribute('aria-pressed', k === idx));
+      $$('[data-audit-mode]', el).forEach(b => b.setAttribute('aria-pressed', b.dataset.auditMode === mode));
+      out.innerHTML = `<div class="audit-head">
+        <div><strong>${esc(c.title)}</strong><span class="audit-model">${esc(c.model)}</span></div>
+        <span class="audit-pill ${ok ? 'pass' : 'fail'}">${esc(verdict)}</span>
+      </div>
+      <blockquote class="audit-quote">${esc(c.snippet)}</blockquote>
+      <p class="play-note">${rich(why)}</p>
+      <div class="audit-cta"><button type="button" class="quiet" data-audit-flip-now>${isHuman ? '← Switch back to Naive Auto-Regex' : '👁️ Flip to Eye-Audited Truth →'}</button></div>`;
+      $('[data-audit-flip-now]', out).onclick = () => { mode = isHuman ? 'regex' : 'human'; renderFlip(); };
+    };
+    $$('[data-audit-case]', el).forEach(b => b.onclick = () => { idx = Number(b.dataset.auditCase); renderFlip(); });
+    $$('[data-audit-mode]', el).forEach(b => b.onclick = () => { mode = b.dataset.auditMode; renderFlip(); });
+    renderFlip();
+  });
   $$('[data-study-panel]').forEach(panel => {
     const items = panel.dataset.studyPanel === 'diagram' ? s.diagram.nodes : s.interactive[panel.dataset.studyPanel].options;
     const buttons = $$('[data-study-choice]', panel);
@@ -1052,21 +1271,106 @@ function studySources(s) {
 function renderNarrativeStudy(s) {
   const evidence = s.evidence || [];
   const protocol = s.protocol || [];
+  const rawTables = s.tables || [];
+  const findings = s.findings || [];
+  const hasPlay = Boolean(s.diagram || s.interactive?.length);
   const cell = (v, c) => `<td class="${c.right ? 'right num' : ''}">${esc(v)}</td>`;
-  const tables = (s.tables || []).map(t => `<figure class="chart-frame hud"><p class="chart-title">${esc(t.title)}</p>${t.sub ? `<p class="chart-sub">${esc(t.sub)}</p>` : ''}
+  const renderOneTable = t => `<figure class="chart-frame hud"><p class="chart-title">${esc(t.title)}</p>${t.sub ? `<p class="chart-sub">${esc(t.sub)}</p>` : ''}
     <div class="table-scroll" style="margin-top:.5rem"><table><thead><tr>${t.columns.map(c => `<th class="${c.right ? 'right' : ''}">${esc(c.label)}</th>`).join('')}</tr></thead><tbody>${t.rows.map(r => `<tr>${r.map((v, i) => cell(v, t.columns[i] || {})).join('')}</tr>`).join('')}</tbody></table></div>
-    ${t.note ? `<p class="small muted" style="margin:.75rem 0 0">${esc(t.note)}</p>` : ''}</figure>`).join('');
+    ${t.note ? `<p class="small muted" style="margin:.75rem 0 0">${esc(t.note)}</p>` : ''}</figure>`;
+
+  const tabs = [
+    ...(hasPlay ? [['play', '▶ Play & Explore']] : []),
+    ['findings', `Key Findings (${findings.length})`],
+    ...(rawTables.length ? [['tables', `Data Tables (${rawTables.length})`]] : []),
+    ['method', 'Method & Proof'],
+  ];
+  const defaultTab = tabs[0][0];
+
+  const tldrStrip = s.tldr?.length ? `<div class="tldr-cards">${s.tldr.map(({tag, text}) => `<article class="tldr-card"><h3>${esc(tag)}</h3><p>${rich(text)}</p></article>`).join('')}</div>` : '';
+  const tableTabsHTML = rawTables.length > 1
+    ? `<div class="play-choices table-tabs" role="group" aria-label="Choose a data table">${rawTables.map((t, i) => `<button type="button" data-table-pick="${i}" aria-pressed="${i === 0}">${esc(t.short_title || t.title.split(':')[0])}</button>`).join('')}</div>`
+    : '';
+
   content(`<a class="back" href="#studies">All studies</a>
-  <div class="page-head study-head" style="padding-top:1.1rem"><div><p class="kicker">${esc(dayLabel(s.date))} · ${esc(s.kind || 'study')}</p><h1 class="page-title">${esc(s.title)}</h1><p class="lede">${esc(s.question)}</p></div><div class="study-status"><span class="tag">${esc(s.evidence_level || 'Evidence recorded')}</span>${s.status ? `<strong>${esc(s.status)}</strong>` : ''}${s.csv ? `<a class="button" href="${esc(s.csv)}" download>Download CSV</a>` : ''}</div></div>
-  ${studyIntro(s)}
-  ${studyPlay(s)}
-  <div class="study-top narrative-study"><section aria-labelledby="study-findings"><h2 id="study-findings">What the evidence says</h2><ul class="findings">${(s.findings || []).map(f => `<li>${rich(f)}</li>`).join('')}</ul><p class="notice" style="max-width:78ch">${rich(s.outcome)}</p></section>
-  ${evidence.length ? `<section aria-labelledby="study-evidence"><h2 id="study-evidence">Evidence ledger</h2><div class="evidence-grid">${evidence.map(e => `<article><p class="kicker">${esc(e.label)}</p><p class="evidence-value">${esc(e.value)}</p><p>${esc(e.note || '')}</p></article>`).join('')}</div></section>` : tables ? `<section class="section" aria-labelledby="study-data"><h2 id="study-data">The numbers</h2><div class="pair-grid" style="margin-top:1rem">${tables}</div></section>` : ''}</div>
-  ${evidence.length && tables ? `<section class="section" aria-labelledby="study-data"><h2 id="study-data">The numbers</h2><div class="pair-grid" style="margin-top:1rem">${tables}</div></section>` : ''}
-  ${s.method ? `<section class="section" aria-labelledby="study-method"><h2 id="study-method">How it was measured</h2><p class="muted" style="max-width:82ch">${rich(s.method)}</p></section>` : ''}
-  <div class="study-folds">${studyFold('study-protocol', `Full protocol (${protocol.length} steps)`, protocol.length ? `<ol class="protocol-list">${protocol.map(step => `<li>${rich(step)}</li>`).join('')}</ol>` : '')}
-  ${studyLimits(s)}${studySources(s)}</div>`);
+  <div class="page-head study-head" style="padding-top:1.1rem">
+    <div>
+      <p class="kicker">${esc(dayLabel(s.date))} · ${esc(s.kind || 'study')}</p>
+      <h1 class="page-title">${esc(s.title)}</h1>
+      <p class="lede">${esc(s.question)}</p>
+    </div>
+    <div class="study-status"><span class="tag">${esc(s.evidence_level || 'Evidence recorded')}</span>${s.csv ? `<a class="button" href="${esc(s.csv)}" download>Download CSV</a>` : ''}</div>
+  </div>
+
+  <section class="narrative-lead hud study-verdict-card" aria-labelledby="study-glance">
+    <div><p class="kicker" id="study-glance">Bottom line</p><p class="answer">${rich(s.answer)}</p></div>
+    <div class="feature-figures">${studyFigures(s)}</div>
+  </section>
+
+  <nav class="study-tabs" aria-label="Choose what to read">
+    <div class="segmented" role="tablist">
+      ${tabs.map(([id, label]) => `<button type="button" role="tab" data-study-tab="${id}" aria-selected="${id === defaultTab}" aria-pressed="${id === defaultTab}">${esc(label)}</button>`).join('')}
+    </div>
+    <button type="button" class="quiet study-all-btn" data-study-tab="all" aria-pressed="false">Show everything on 1 page</button>
+  </nav>
+
+  ${hasPlay ? `<div class="study-pane" data-study-pane="play">${studyPlay(s)}${tldrStrip}</div>` : ''}
+
+  <div class="study-pane" data-study-pane="findings" ${defaultTab === 'findings' ? '' : 'hidden'}>
+    <section aria-labelledby="study-findings">
+      <div class="section-head"><div><h2 id="study-findings">Key takeaways</h2><p>Each takeaway stands alone — skim the bold headline, read the proof only if you need it.</p></div></div>
+      <ol class="finding-cards">${findings.map((f, i) => `<li><span class="finding-num">${String(i + 1).padStart(2, '0')}</span><div>${rich(f)}</div></li>`).join('')}</ol>
+      ${s.outcome ? `<p class="notice" style="max-width:78ch">${rich(s.outcome)}</p>` : ''}
+    </section>
+  </div>
+
+  ${rawTables.length ? `<div class="study-pane" data-study-pane="tables" hidden>
+    <section aria-labelledby="study-data">
+      <div class="section-head"><div><h2 id="study-data">Measured tables</h2><p>Pick one table at a time instead of scrolling a wall of numbers.</p></div>${s.csv ? `<a class="button" href="${esc(s.csv)}" download>Download flat CSV</a>` : ''}</div>
+      ${tableTabsHTML}
+      <div class="study-table-stage" data-table-stage>${renderOneTable(rawTables[0])}</div>
+    </section>
+  </div>` : ''}
+
+  <div class="study-pane" data-study-pane="method" hidden>
+    ${evidence.length ? `<section aria-labelledby="study-evidence"><h2 id="study-evidence">Evidence ledger</h2><div class="evidence-grid">${evidence.map(e => `<article><p class="kicker">${esc(e.label)}</p><p class="evidence-value">${esc(e.value)}</p><p>${esc(e.note || '')}</p></article>`).join('')}</div></section>` : ''}
+    ${s.method ? `<section class="section" aria-labelledby="study-method"><h2 id="study-method">How it was measured</h2><p class="muted" style="max-width:82ch">${rich(s.method)}</p></section>` : ''}
+    <div class="study-folds">${studyFold('study-protocol', `Full protocol (${protocol.length} steps)`, protocol.length ? `<ol class="protocol-list">${protocol.map(step => `<li>${rich(step)}</li>`).join('')}</ol>` : '')}
+    ${studyLimits(s)}${studySources(s)}</div>
+  </div>`);
+
   bindStudyPlay(s);
+
+  // Bind reading-choice tabs
+  const setTab = id => {
+    const showAll = id === 'all';
+    $$('[data-study-tab]').forEach(b => {
+      const on = b.dataset.studyTab === id;
+      b.setAttribute('aria-pressed', on);
+      if (b.getAttribute('role') === 'tab') b.setAttribute('aria-selected', on);
+    });
+    $$('[data-study-pane]').forEach(p => { p.hidden = !showAll && p.dataset.studyPane !== id; });
+    // In "all" view, render all tables cleanly inside the tables pane
+    const stage = $('[data-table-stage]');
+    if (stage && rawTables.length > 1) {
+      if (showAll) {
+        stage.innerHTML = `<div class="pair-grid">${rawTables.map(renderOneTable).join('')}</div>`;
+        $('.table-tabs')?.setAttribute('hidden', '');
+      } else {
+        $('.table-tabs')?.removeAttribute('hidden');
+        const activeBtn = $('[data-table-pick][aria-pressed="true"]');
+        const ti = activeBtn ? Number(activeBtn.dataset.tablePick) : 0;
+        stage.innerHTML = renderOneTable(rawTables[ti] || rawTables[0]);
+      }
+    }
+  };
+  $$('[data-study-tab]').forEach(b => b.onclick = () => setTab(b.dataset.studyTab));
+  $$('[data-table-pick]').forEach(b => b.onclick = () => {
+    const ti = Number(b.dataset.tablePick);
+    $$('[data-table-pick]').forEach(x => x.setAttribute('aria-pressed', x === b));
+    const stage = $('[data-table-stage]');
+    if (stage && rawTables[ti]) stage.innerHTML = renderOneTable(rawTables[ti]);
+  });
 }
 function renderStudy(id) {
   const s = studyById(id);
@@ -1295,6 +1599,7 @@ function route() {
 }
 const TITLES = {compare: 'Compare', context: 'Long prompts', method: 'Method', map: 'Speed map', studies: 'Studies'};
 function render(inPlace = false) {
+  StudyRace.stop();
   const path = inPlace ? currentPath() : route();
   CHARTS = {};
   const section = path.startsWith('model/') ? 'models' : path.startsWith('study/') ? 'studies' : path;
