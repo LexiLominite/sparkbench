@@ -27,6 +27,8 @@ const dayLabel = (iso, opts = {day: 'numeric', month: 'long', year: 'numeric'}) 
 
 // ---------------------------------------------------------------- constants and state
 const WORKLOADS = ['writing', 'coding', 'chat'];
+const RACE_MODES = ['frontier', 'hard10', 'coding', 'writing', 'chat'];
+const RACE_LABELS = {frontier: 'Frontier 2026', hard10: 'Hard-10 Finish', coding: 'Coding', writing: 'Writing', chat: 'Chat'};
 const METRICS = {
   decode_tps: {label: 'Output speed', unit: 'tok/s', digits: 1, low: false},
   ttft_s: {label: 'First token', unit: 's', digits: 3, low: true},
@@ -35,7 +37,7 @@ const METRICS = {
 };
 const metricKeys = Object.keys(METRICS);
 const COOKIE = 'sparkbench_preferences_v1';
-const ENGINE_SLOT = {TensorFold: 1, Ollama: 2, vLLM: 3};
+const ENGINE_SLOT = {TensorFold: 1, 'oMLX / Splash-M1': 1, Ollama: 2, vLLM: 3};
 const STUDY_PROTOCOL = 'tensorfold-quant-study-20261011';
 const SOURCE_LABELS = {
   'sparkbench-workloads-v1': '30 Sep suite',
@@ -43,9 +45,10 @@ const SOURCE_LABELS = {
   [STUDY_PROTOCOL]: '11 Oct study',
 };
 const TAPE_TOKENS = 512;
+const HARD10_SPEEDUP = 60; // 60x time-lapse so an 863 s real reasoning run finishes in ~14 s
 const RACE_DEFAULTS = [
-  ['qwen3:0.6b-q4_K_M', 'Ollama'], ['Qwen3.8-Flash-Next', 'TensorFold'], ['Qwen3.8-27B-NVFP4', 'TensorFold'],
-  ['gemma4:26b', 'Ollama'], ['gpt-oss:120b-a5.1b-mxfp4', 'Ollama'],
+  ['Qwen3.8-Flash-Next', 'TensorFold'], ['gemma4:26b', 'Ollama'], ['Qwen3.8-27B-NVFP4', 'TensorFold'],
+  ['gpt-oss:120b-a5.1b-mxfp4', 'Ollama'],
   ['nvidia_NVIDIA-Nemotron-3-Super-120B-A12B-NVFP4', 'vLLM'], ['Qwen3.8-27B-BF16', 'vLLM'],
 ];
 const GB10_BANDWIDTH = 273e9; // bytes per second, NVIDIA's published DGX Spark memory bandwidth
@@ -53,7 +56,7 @@ const GB10_BANDWIDTH = 273e9; // bytes per second, NVIDIA's published DGX Spark 
 const defaultState = () => ({
   workload: 'writing', query: '', engine: 'all', format: 'all', quant: '', sort: 'latest', group: true, view: 'all',
   scope: 'all', metric: 'decode_tps', showLatency: true, minParams: '', maxParams: '', maxActive: '', maxDisk: '',
-  includeUnmeasured: true, includeUnknown: true, remember: true, theme: 'dark', axis: 'disk', race: 'coding',
+  includeUnmeasured: true, includeUnknown: true, remember: true, theme: 'dark', axis: 'disk', race: 'frontier',
 });
 let DATA, SUM, WORK, models = [], state = defaultState(), selected = new Set(), toastTimer, preferencesRestored = false;
 const openPanels = new Map();
@@ -114,7 +117,7 @@ function persistPreferences() {
   const secure = location.protocol === 'https:' ? '; Secure' : '';
   // Opting out keeps only the opt-out itself, so the choice survives a reload.
   if (!state.remember) { document.cookie = COOKIE + '=' + encodeURIComponent(JSON.stringify({v: 1, state: {remember: false}})) + '; Max-Age=15552000; Path=/; SameSite=Lax' + secure; return; }
-  const saved = {v: 1, sortVersion: 1, state: {...state}, selected: [...selected].slice(0, 8)};
+  const saved = {v: 1, sortVersion: 1, raceVersion: 1, state: {...state}, selected: [...selected].slice(0, 8)};
   let encoded = encodeURIComponent(JSON.stringify(saved));
   while (encoded.length > 3600 && (saved.state.query.length || saved.state.quant.length)) {
     const k = saved.state.query.length >= saved.state.quant.length ? 'query' : 'quant';
@@ -141,12 +144,13 @@ function restorePreferences() {
     }
     const allowed = {
       workload: WORKLOADS, view: ['all', 'single'], scope: ['all', 'selected'], metric: metricKeys,
-      sort: ['latest', 'speed', 'smallest', 'ttft', 'memory', 'name', 'params', 'active', 'disk'], theme: ['dark', 'light'], axis: ['disk', 'params'], race: WORKLOADS,
+      sort: ['latest', 'speed', 'smallest', 'ttft', 'memory', 'name', 'params', 'active', 'disk'], theme: ['dark', 'light'], axis: ['disk', 'params'], race: RACE_MODES,
       engine: ['all', ...new Set(models.map(m => m.engine))], format: ['all', ...new Set(models.map(formatOf))],
     };
     for (const [k, values] of Object.entries(allowed)) if (!values.includes(state[k])) state[k] = base[k];
-    // Old cookies also saved the old implicit "speed" order.
+    // Old cookies also saved the old implicit "speed" order and old default race mode.
     if (!saved.sortVersion && state.sort === 'speed') state.sort = base.sort;
+    if (!saved.raceVersion) state.race = base.race;
     for (const k of ['minParams', 'maxParams', 'maxActive', 'maxDisk']) if (state[k] !== '' && (!Number.isFinite(Number(state[k])) || Number(state[k]) < 0)) state[k] = '';
     selected = new Set([...new Set((Array.isArray(saved.selected) ? saved.selected : []).filter(id => models.some(m => m.id === id)))].slice(0, 8));
   } catch {
@@ -355,34 +359,71 @@ function protocolNote() {
 
 // ---------------------------------------------------------------- views: leaderboard
 function raceLanes() {
-  const w = state.race, usable = m => m.kind === 'generation' && metricOf(m, w, 'decode_tps') != null;
+  const w = state.race;
+  if (w === 'frontier' || w === 'hard10') {
+    const frontier = models.filter(m => m.hero_metrics && (w === 'hard10' ? m.hero_metrics.hard10_s != null : m.hero_metrics.decode_tps != null));
+    if (w === 'frontier') {
+      const tf = models.find(m => m.model === 'Qwen3.8-Flash-Next' && m.engine === 'TensorFold' && metricOf(m, 'coding', 'decode_tps') != null);
+      const all = tf ? [...frontier, tf] : frontier;
+      return {mine: false, lanes: all.sort((a, b) => (b.hero_metrics?.decode_tps ?? metricOf(b, 'coding', 'decode_tps')) - (a.hero_metrics?.decode_tps ?? metricOf(a, 'coding', 'decode_tps'))).slice(0, 8)};
+    }
+    return {mine: false, lanes: frontier.sort((a, b) => a.hero_metrics.hard10_s - b.hero_metrics.hard10_s).slice(0, 8)};
+  }
+  const usable = m => m.kind === 'generation' && metricOf(m, w, 'decode_tps') != null;
   const picked = models.filter(m => selected.has(m.id) && usable(m));
   const lanes = picked.length >= 2 ? picked : RACE_DEFAULTS.map(([name, engine]) => models.find(m => m.model === name && m.engine === engine)).filter(m => m && usable(m));
   return {mine: picked.length >= 2, lanes: lanes.sort((a, b) => metricOf(b, w, 'decode_tps') - metricOf(a, w, 'decode_tps')).slice(0, 8)};
 }
 function heroHTML() {
-  const w = state.race, {mine, lanes} = raceLanes();
+  const w = state.race, {mine, lanes} = raceLanes(), isHard10 = w === 'hard10', isFrontier = w === 'frontier';
   const laneHTML = lanes.map((m, i) => {
-    const r = measurement(m, w), tps = r.metrics.decode_tps.median, ttft = r.metrics.ttft_s?.median ?? 0, total = ttft + TAPE_TOKENS / tps;
-    return `<div class="lane" data-row="lane-${esc(m.id)}" data-lane="${esc(m.id)}" data-tps="${tps}" data-ttft="${ttft}" data-seed="${i + 1}">
-      <div class="lane-name"><a href="${modelURL(m, w)}">${esc(m.name)}</a><div class="lane-sub"><span class="engine-dot s${engineSlot(m.engine)}" aria-hidden="true"></span>${esc(m.engine)}, ${esc(m.quant.replace(/\s*\(.*\)$/, ''))}</div></div>
+    const hm = m.hero_metrics;
+    const href = m.study_id ? `#study/${esc(m.study_id)}` : modelURL(m, isFrontier || isHard10 ? 'coding' : w);
+    const quantShort = m.quant.replace(/\s*\(.*\)$/, '');
+    if (isHard10 && hm) {
+      const secs = hm.hard10_s, tps = hm.decode_tps;
+      return `<div class="lane" data-row="lane-${esc(m.id)}" data-lane="${esc(m.id)}" data-mode="hard10" data-duration="${secs}" data-tps="${tps}" data-score="${esc(hm.hard10_score || '')}" data-ttft="0" data-seed="${i + 1}">
+        <div class="lane-name"><a href="${href}">${esc(m.name)}</a><div class="lane-sub"><span class="lane-engine"><span class="engine-dot s${engineSlot(m.engine)}" aria-hidden="true"></span>${esc(m.engine)}, ${esc(quantShort)}</span>${hm.role ? `<span class="lane-role">${esc(hm.role)}</span>` : ''}</div>${hm.score_line ? `<div class="lane-score">${esc(hm.score_line)}</div>` : ''}</div>
+        <div class="tape-cell" aria-hidden="true"><canvas class="tape"></canvas></div>
+        <div class="lane-read" aria-hidden="true"><b>${fmtInt(secs)} s</b><span>${esc(hm.hard10_score)} · ${fmt(tps, 1)} t/s</span></div>
+        <span class="sr-only">${esc(m.name)}: solved ${esc(hm.hard10_score)} on Hard-10 in ${fmtInt(secs)} seconds at ${fmt(tps, 1)} tokens per second.</span>
+      </div>`;
+    }
+    const r = hm ? null : measurement(m, isFrontier ? 'coding' : w);
+    const tps = hm?.decode_tps ?? r.metrics.decode_tps.median, ttft = hm?.ttft_s ?? r.metrics.ttft_s?.median ?? 0, total = ttft + TAPE_TOKENS / tps;
+    const role = hm?.role || (isFrontier ? 'MLX LONG-CTX' : '');
+    const scoreLine = hm?.score_line || (isFrontier ? [m.active_b ? `${fmt(m.active_b, 0)}B active` : '', m.diskGiB ? `${fmt(m.diskGiB, 1)} GiB` : '', 'Coding, writing & long-prompt measured'].filter(Boolean).join(' · ') : '');
+    return `<div class="lane" data-row="lane-${esc(m.id)}" data-lane="${esc(m.id)}" data-mode="tokens" data-tps="${tps}" data-ttft="${ttft}" data-seed="${i + 1}">
+      <div class="lane-name"><a href="${href}">${esc(m.name)}</a><div class="lane-sub"><span class="lane-engine"><span class="engine-dot s${engineSlot(m.engine)}" aria-hidden="true"></span>${esc(m.engine)}, ${esc(quantShort)}</span>${role ? `<span class="lane-role">${esc(role)}</span>` : ''}</div>${scoreLine ? `<div class="lane-score">${esc(scoreLine)}</div>` : ''}</div>
       <div class="tape-cell" aria-hidden="true"><canvas class="tape"></canvas></div>
       <div class="lane-read" aria-hidden="true"><b>${fmt(total, 1)} s</b><span>${fmt(tps, 1)} tok/s</span></div>
       <span class="sr-only">${esc(m.name)} on ${esc(m.engine)}: ${fmt(tps, 1)} tokens per second after a first token at ${fmt(ttft, 2)} seconds, so ${TAPE_TOKENS} tokens take about ${fmt(total, 1)} seconds.</span>
     </div>`;
   }).join('');
+  const title = isHard10 ? 'Speed vs. real task finish.' : isFrontier ? 'Frontier local models, timed & audited.' : 'How fast does it type?';
+  const lede = isHard10
+    ? 'Actual wall-clock time to complete all 10 zero-tool Hard-10 reasoning problems (60× time-lapse). Raw tok/s lies when uncensored models waste +43% extra thinking tokens.'
+    : isFrontier
+      ? 'Deployable Dec 2026 models across NVIDIA DGX Spark (128 GB) and Apple M1 Max (32 GB) — pairing real-time decode speed with eye-audited reasoning, security audit, and coding scores.'
+      : `Local models on one NVIDIA DGX Spark, timed token by token. Each lane waits for its measured first token, then types a ${TAPE_TOKENS}-token answer at its median ${w} speed.`;
+  const headLeft = isHard10 ? `${lanes.length} frontier models, 10-task hard reasoning wall-clock` : `${lanes.length} channels, ${TAPE_TOKENS}-token answer, ${RACE_LABELS[w] || w}`;
+  const headRight = isHard10 ? `Time base <b>${HARD10_SPEEDUP}× time-lapse</b>` : 'Time base <b>real time</b>';
+  const foot = mine ? 'Racing your selected setups. Clear the selection to see the default line-up.'
+    : isHard10 ? 'Click any model to inspect raw-audited transcripts, thinking bloat ratios, and per-task latencies. Uncensored Heretic runs at 74.2 tok/s yet finishes 5.5 min slower than Official (73.9 tok/s).'
+    : isFrontier ? 'Deployable 30B–95B frontier line-up (no toy 0.6B models). Switch to Hard-10 Finish to compare real end-to-end wall time, or select any setups below to race your own.'
+    : 'Deployable 26B–120B DGX Spark setups (no toy 0.6B models). Select any setups in the leaderboard below to race your own.';
   return `<section class="hero" aria-labelledby="hero-title">
     <div class="hero-top">
       <div>
-        <h1 class="display" id="hero-title">How fast does it type?</h1>
-        <p class="lede">Local models on one NVIDIA DGX Spark, timed token by token. Each lane waits for its measured first token, then types a ${TAPE_TOKENS}-token answer at its median ${w} speed.</p>
+        <h1 class="display" id="hero-title">${title}</h1>
+        <p class="lede">${lede}</p>
       </div>
-      <div class="hero-controls"><div class="segmented" role="group" aria-label="Race workload" id="hero-workload">${WORKLOADS.map(k => `<button type="button" data-race="${k}" aria-pressed="${state.race === k}">${cap(k)}</button>`).join('')}</div></div>
+      <div class="hero-controls"><div class="segmented" role="group" aria-label="Race mode" id="hero-workload">${RACE_MODES.map(k => `<button type="button" data-race="${k}" aria-pressed="${state.race === k}">${esc(RACE_LABELS[k])}</button>`).join('')}</div></div>
     </div>
-    <div class="scope hud"><div class="scope-head" aria-hidden="true"><span>${lanes.length} channels, ${TAPE_TOKENS}-token answer, ${w}</span><span>Time base <b>real time</b></span></div>
-    <div class="race" id="race" role="group" aria-label="${TAPE_TOKENS}-token answers typed at measured ${w} speed">${laneHTML || '<div class="empty"><p>No setup has a measured output speed for this workload.</p></div>'}</div>
+    <div class="scope hud"><div class="scope-head" aria-hidden="true"><span>${headLeft}</span><span>${headRight}</span></div>
+    <div class="race" id="race" role="group" aria-label="${headLeft}">${laneHTML || '<div class="empty"><p>No setup has a measured output speed for this workload.</p></div>'}</div>
     <div class="race-foot">
-      <p>${mine ? 'Racing your selected setups. Clear the selection to see the default line-up.' : 'A fixed line-up from the smallest model to full BF16. Select setups in the leaderboard to race your own.'} Answers are drawn as redacted bars: SparkBench publishes timings and hashes, never response text.</p>
+      <p>${foot}</p>
       <div class="actions"><span class="tabular" id="race-clock" aria-hidden="true"></span><button class="quiet" type="button" id="race-replay">Replay</button></div>
     </div></div>
     ${latestHTML()}
@@ -529,8 +570,12 @@ const Race = {
   sync() {
     const root = $('#race');
     if (!root) { this.stop(); this.sig = ''; this.lanes = []; return; }
-    const lanes = $$('[data-lane]', root).map(el => ({el, canvas: $('canvas', el), read: $('.lane-read', el), tps: Number(el.dataset.tps), ttft: Number(el.dataset.ttft) || 0, seed: Number(el.dataset.seed), heights: null, drawn: -1}));
-    const sig = state.race + '|' + lanes.map(l => l.el.dataset.lane + ':' + l.tps).join('|');
+    const lanes = $$('[data-lane]', root).map(el => ({
+      el, canvas: $('canvas', el), read: $('.lane-read', el), mode: el.dataset.mode || 'tokens',
+      duration: Number(el.dataset.duration) || 0, score: el.dataset.score || '',
+      tps: Number(el.dataset.tps), ttft: Number(el.dataset.ttft) || 0, seed: Number(el.dataset.seed), heights: null, drawn: -1,
+    }));
+    const sig = state.race + '|' + lanes.map(l => l.el.dataset.lane + ':' + l.tps + ':' + l.duration).join('|');
     lanes.forEach(l => { l.heights = tokenHeights(l.seed * 7919 + Math.round(l.tps * 10)); });
     this.lanes = lanes;
     this.watch(root);
@@ -555,7 +600,9 @@ const Race = {
     if (fromButton && this.reduced()) notify('Animation is off because your system asks for reduced motion');
     if (!this.finished() && this.visible && !document.hidden) this.loop();
   },
-  finished() { return this.lanes.every(l => this.elapsed >= l.ttft + TAPE_TOKENS / l.tps); },
+  finished() {
+    return this.lanes.every(l => l.mode === 'hard10' ? this.elapsed * HARD10_SPEEDUP >= l.duration : this.elapsed >= l.ttft + TAPE_TOKENS / l.tps);
+  },
   loop() {
     if (this.raf) return;
     this.last = performance.now();
@@ -585,7 +632,20 @@ const Race = {
   },
   draw(force) {
     if (!this.colors) this.recolor(false);
+    const hard10 = this.lanes[0]?.mode === 'hard10';
+    const simSec = this.elapsed * HARD10_SPEEDUP;
     for (const l of this.lanes) {
+      if (l.mode === 'hard10') {
+        const done = simSec >= l.duration;
+        const n = done ? TAPE_TOKENS : Math.min(TAPE_TOKENS, Math.floor((simSec / Math.max(1, l.duration)) * TAPE_TOKENS));
+        if (!force && n === l.drawn) continue;
+        l.drawn = n;
+        drawTape(l.canvas, l.heights, n, done, this.colors);
+        const b = $('b', l.read), span = $('span', l.read);
+        if (done) { b.textContent = fmtInt(l.duration) + ' s'; span.textContent = `${l.score} · ${fmt(l.tps, 1)} t/s`; }
+        else { b.textContent = fmtInt(Math.floor(simSec)) + ' s'; span.textContent = `${Math.round(n / TAPE_TOKENS * 100)}% of Hard-10`; }
+        continue;
+      }
       const typing = Math.max(0, this.elapsed - l.ttft), n = Math.min(TAPE_TOKENS, Math.floor(typing * l.tps));
       const done = this.elapsed >= l.ttft + TAPE_TOKENS / l.tps;
       if (!force && n === l.drawn) continue;
@@ -597,7 +657,7 @@ const Race = {
       else { b.textContent = fmtInt(n); span.textContent = `of ${TAPE_TOKENS} tokens`; }
     }
     const clock = $('#race-clock');
-    if (clock) clock.textContent = Number.isFinite(this.elapsed) && !this.finished() ? fmt(this.elapsed, 1) + ' s' : '';
+    if (clock) clock.textContent = Number.isFinite(this.elapsed) && !this.finished() ? (hard10 ? fmtInt(Math.floor(simSec)) + ' s' : fmt(this.elapsed, 1) + ' s') : '';
   },
 };
 function tokenHeights(seed) {

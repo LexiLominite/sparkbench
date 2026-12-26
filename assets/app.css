@@ -208,13 +208,16 @@ input[type="checkbox"] { width: 1rem; height: 1rem; margin: 0; flex: none; }
 .scope-head { display: flex; justify-content: space-between; gap: 1rem; font: .6875rem var(--hud); letter-spacing: .14em; text-transform: uppercase; color: var(--ink-3); padding-bottom: .55rem; border-bottom: 1px solid var(--line); }
 .scope-head b { color: var(--signal-ink); font-weight: 400; }
 .race { position: relative; }
-.lane { display: grid; grid-template-columns: minmax(150px, 15rem) minmax(0, 1fr) 9.5rem; align-items: stretch; border-bottom: 1px solid var(--line-soft); min-height: 4.1rem; }
+.lane { display: grid; grid-template-columns: minmax(180px, 19.5rem) minmax(0, 1fr) 10.5rem; align-items: stretch; border-bottom: 1px solid var(--line-soft); min-height: 4.6rem; }
 .lane:last-child { border-bottom: 0; }
 .lane-name { min-width: 0; padding: .7rem 1.1rem .7rem 0; align-self: center; }
 .lane-name a { color: var(--ink); text-decoration: none; font-weight: 600; font-size: .9375rem; display: block; overflow-wrap: anywhere; line-height: 1.25; }
 .lane-name a:hover { color: var(--accent-soft); }
-.lane-sub { font-size: .8125rem; color: var(--ink-3); margin-top: .2rem; }
-.lane-sub .engine-dot { display: inline-block; margin-right: .45rem; vertical-align: 0; }
+.lane-sub { font-size: .8125rem; color: var(--ink-3); margin-top: .2rem; display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; }
+.lane-engine { display: inline; }
+.lane-engine .engine-dot { display: inline-block; margin-right: .35rem; vertical-align: 0; }
+.lane-role { display: inline-block; padding: .08rem .42rem; border-radius: 3px; border: 1px solid var(--line); font: .65rem/1.35 var(--hud); letter-spacing: .06em; text-transform: uppercase; color: var(--accent-soft); }
+.lane-score { font-size: .74rem; color: var(--ink-2); margin-top: .22rem; line-height: 1.3; }
 /* the graticule: ten divisions, continuous from lane to lane */
 .tape-cell { position: relative; min-height: 4.1rem; }
 .tape { position: absolute; inset: 0; display: block; width: 100%; height: 100%; filter: var(--glow);
@@ -497,6 +500,8 @@ td.select { width: 2.2rem; padding-right: 0; }
   td, th { padding: .7rem .6rem; }
   .figure-value { font-size: 1.6rem; }
   .theme-toggle span { display: none; }
+  #hero-workload { flex-wrap: wrap; overflow-x: visible; }
+  #hero-workload button { flex: 1 1 auto; padding: .3rem .65rem; font-size: .75rem; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition: none !important; animation: none !important; }
